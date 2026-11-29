@@ -173,7 +173,7 @@ def convergence(session):
     last_k = max(run.result.iterations for run in session.runs)
     for index, (ax, (metric, title, log_scale)) in enumerate(zip(axes, specs)):
         _style_axes(ax)
-        ax.set_title(title, loc="left", color=INK, fontsize=11, fontweight="semibold")
+        ax.set_title(title, loc="left", color=INK, fontsize=11, fontweight="bold")
         if index >= 2:
             ax.set_xlabel("Iteration")
         ax.xaxis.set_major_locator(MaxNLocator(integer=True, nbins=8))

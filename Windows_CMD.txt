@@ -1,11 +1,26 @@
-Open Windows CMD inside the extracted uncond_group1 folder.
+Optimization Lab on Windows
+
+Open CMD in the repository root. For the first run, create the virtual environment
+and install the requirements.
 
 py -m venv .venv
-.venv\Scripts\activate
-python -m pip install -r requirements.txt
-python run_experiments.py
-python validate.py
-python build_report.py
-start "" results\figures\paths_f1.png
-start "" results\figures\paths_f2.png
-start "" report\Gradient_Descent_Group1_Report.docx
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+
+Launch the app.
+
+.venv\Scripts\python.exe run_gui.py
+
+You can also double-click launch_optimizer_gui.cmd. Select Load C=0 demo and
+Run experiment to reproduce the Newton and Broyden comparison.
+
+Check the tests and archived datasets.
+
+.venv\Scripts\python.exe -m unittest discover -s tests -q
+.venv\Scripts\python.exe validate.py --check-only
+.venv\Scripts\python.exe validate_comparison.py --check-only
+
+Open the full report.
+
+start "" "report\Gradient_Descent_Group1_Report.docx"
+
+See README.md for fresh experiments and report generation.

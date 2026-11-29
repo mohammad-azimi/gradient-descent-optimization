@@ -36,6 +36,7 @@ class Quadratic:
 def main():
     parser = argparse.ArgumentParser(description="Independent numerical checks")
     parser.add_argument("--results", type=Path, default=ROOT/"results")
+    parser.add_argument("--check-only", action="store_true", help="Validate without writing validation.json.")
     args = parser.parse_args()
     metadata_file = args.results/"experiment.json"
     if metadata_file.exists():
@@ -155,8 +156,11 @@ def main():
                     check(float(row["gradient_norm"]) < float(row.get("tolerance", settings.tolerance)), "Sweep stopping check failed")
                     sweep_count += 1
     checks.append({"name": "Saved sensitivity experiments", "passed": True, "runs_checked": sweep_count})
-    args.results.mkdir(parents=True, exist_ok=True)
-    (args.results/"validation.json").write_text(json.dumps({"passed": True, "checks": checks}, indent=2)+"\n", encoding="utf-8")
+    if not args.check_only:
+        args.results.mkdir(parents=True, exist_ok=True)
+        (args.results/"validation.json").write_text(
+            json.dumps({"passed": True, "checks": checks}, indent=2)+"\n", encoding="utf-8"
+        )
     for item in checks:
         print("PASS  "+item["name"])
     print(f"All {len(checks)} validation groups passed.")

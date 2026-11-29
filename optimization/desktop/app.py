@@ -10,7 +10,8 @@ from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolb
 
 from . import charts, theme
 from .session import (
-    COEFFICIENTS, DEFAULT_SETTINGS, METHOD_PRESETS, Experiment, execute, export_session,
+    COEFFICIENTS, DEFAULT_SETTINGS, METHOD_PRESETS, Experiment, execute, exponential_c_zero_demo,
+    export_session,
 )
 from ..minimizer import METHODS
 from ..objectives import OBJECTIVES
@@ -234,8 +235,12 @@ class OptimizationLab:
         ttk.Label(choices, textvariable=self.method_count, style="SideMuted.TLabel").pack(side="left")
         ttk.Button(choices, text="Choose", style="Preset.TButton", command=self._choose_methods).pack(
             side="right")
-        ttk.Button(form, text="Advanced settings", style="Side.TButton",
-                   command=self._advanced_settings).pack(fill="x", pady=(3, 0))
+        settings = ttk.Frame(form, style="Side.TFrame")
+        settings.pack(fill="x", pady=(3, 0))
+        ttk.Button(settings, text="Advanced settings", style="Side.TButton",
+                   command=self._advanced_settings).pack(side="left", fill="x", expand=True)
+        ttk.Button(settings, text="Load C=0 demo", style="Side.TButton",
+                   command=self._load_c_zero_demo).pack(side="right", padx=(6, 0))
 
         def bind_scroll(widget):
             widget.bind("<MouseWheel>", lambda event: canvas.yview_scroll(-int(event.delta / 120), "units"),
@@ -370,25 +375,35 @@ class OptimizationLab:
         self.formula_var.set(FORMULAS[OBJECTIVE_LABELS[self.objective_var.get()]])
 
     def _reset(self):
-        self.objective_var.set(next(iter(OBJECTIVE_LABELS)))
+        self._fill_form(Experiment(OBJECTIVES["f1"], DEFAULT_SETTINGS, METHOD_PRESETS["Compare all methods"]))
+
+    def _load_c_zero_demo(self):
+        self._fill_form(exponential_c_zero_demo())
+
+    def _fill_form(self, experiment):
+        objective, settings = experiment.objective, experiment.settings
+        self.objective_var.set(next(label for label, key in OBJECTIVE_LABELS.items() if key == objective.key))
         self._objective_changed()
         for name, var in self.coefficients.items():
-            var.set(number(getattr(OBJECTIVES["f1"], name)))
-        self._set_start(DEFAULT_SETTINGS.initial_point)
-        self.tolerance_var.set(number(DEFAULT_SETTINGS.tolerance))
-        self.max_iterations_var.set(str(DEFAULT_SETTINGS.max_iterations))
-        self.method_preset.set("Compare all methods")
-        self._preset_changed()
-        self.advanced = {name: getattr(DEFAULT_SETTINGS, name) for name in ADVANCED_FIELDS
-                         if hasattr(DEFAULT_SETTINGS, name)}
-        self.advanced.update(repeats=1, local_radius=0.01)
-        self.compare_adaptive = False
+            var.set(number(getattr(objective, name)))
+        self._set_start(settings.initial_point)
+        self.tolerance_var.set(number(settings.tolerance))
+        self.max_iterations_var.set(str(settings.max_iterations))
+        self._set_methods(experiment.methods)
+        self.advanced = {name: getattr(settings, name) for name in ADVANCED_FIELDS if hasattr(settings, name)}
+        self.advanced.update(repeats=experiment.repeats, local_radius=experiment.local_radius)
+        self.compare_adaptive = experiment.compare_adaptive
+
+    def _set_methods(self, methods):
+        self.selected_methods = methods
+        preset = next((name for name, keys in METHOD_PRESETS.items() if keys == methods), "Custom selection")
+        self.method_preset.set(preset)
+        self.method_count.set(f"{len(methods)} selected")
 
     def _preset_changed(self, _event=None):
         preset = self.method_preset.get()
         if preset in METHOD_PRESETS:
-            self.selected_methods = METHOD_PRESETS[preset]
-            self.method_count.set(f"{len(self.selected_methods)} selected")
+            self._set_methods(METHOD_PRESETS[preset])
         else:
             self._choose_methods()
 
@@ -415,11 +430,7 @@ class OptimizationLab:
             if not chosen:
                 messagebox.showerror("Choose methods", "Select at least one optimization method.", parent=window)
                 return
-            self.selected_methods = chosen
-            preset = next((name for name, keys in METHOD_PRESETS.items() if keys == chosen),
-                          "Custom selection")
-            self.method_preset.set(preset)
-            self.method_count.set(f"{len(chosen)} selected")
+            self._set_methods(chosen)
             window.destroy()
 
         self._dialog_actions(panel, window, save)

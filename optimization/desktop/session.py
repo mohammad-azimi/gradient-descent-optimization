@@ -10,18 +10,20 @@ from uuid import uuid4
 from ..analysis import convergence_rows, finite
 from ..exports import write_csv, write_json
 from ..minimizer import METHODS, OptimizationResult, OptimizationSettings, minimize
-from ..objectives import Objective
+from ..objectives import OBJECTIVES, Objective
 from ..reference import reference_for_objective
 
 
 COEFFICIENTS = ("a", "b", "c", "d", "k", "m")
 DEFAULT_SETTINGS = OptimizationSettings(initial_point=(0.0, 0.0))
 
+NEWTON_BROYDEN_PAIR = "Newton vs Broyden (Golden)"
 METHOD_PRESETS = {
     "Gradient descent pair": ("division", "golden"),
     "Newton methods": tuple(key for key in METHODS if key.startswith("newton")),
     "BFGS pair": ("bfgs_fixed", "bfgs_golden"),
     "Broyden pair": ("broyden_fixed", "broyden_golden"),
+    NEWTON_BROYDEN_PAIR: ("newton_solve_golden", "broyden_golden"),
     "Compare all methods": tuple(METHODS),
 }
 
@@ -56,6 +58,15 @@ class Experiment:
             yield key, self.settings
             if self.compare_adaptive and METHODS[key].family == "broyden":
                 yield key, replace(self.settings, adaptive_phi=True)
+
+
+def exponential_c_zero_demo():
+    """Reproduce the live Newton and Broyden comparison."""
+    return Experiment(
+        objective=replace(OBJECTIVES["f1"], c=0.0),
+        settings=replace(DEFAULT_SETTINGS, tolerance=1e-2),
+        methods=METHOD_PRESETS[NEWTON_BROYDEN_PAIR],
+    )
 
 
 @dataclass(frozen=True)

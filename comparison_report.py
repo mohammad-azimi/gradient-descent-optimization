@@ -5,12 +5,14 @@ from statistics import median
 from tempfile import TemporaryDirectory
 
 from optimization import METHODS
+from optimization.desktop.session import execute, exponential_c_zero_demo
 from optimization.exports import read_csv
 from polytech_theme import restyle_report
 from report_equations import EQUATIONS, render_equations
 
 
 TITLE = "Comparative Analysis of First Order Second Order and Quasi Newton Methods"
+DESKTOP_SCREENSHOT = Path(__file__).resolve().parent / "docs" / "optimization_lab.png"
 MORE_EQUATIONS = {
     "taylor": r"f(x_k+p)\approx f(x_k)+g_k^Tp+\frac{1}{2}p^TH_kp",
     "newton": r"g_k+H_kp_k=0\quad\Longrightarrow\quad H_kp_k=-g_k,\quad p_k=-H_k^{-1}g_k",
@@ -206,6 +208,7 @@ def report_body(report, baseline, results, data, main, adaptive, validation):
         ["solvers.py and line_search.py", "Original descent methods and shared scalar search"],
         ["minimizer.py and newton.py", "Unified interface, Newton directions and histories"],
         ["quasi_newton.py", "Hessian BFGS and restricted Broyden updates"],
+        ["run_gui.py and desktop", "Interactive comparisons and session exports using the same solver"],
         ["run_comparison.py and validate_comparison.py", "Repeat runs, export metrics and verify saved data"],
         ["build_report.py", "Rebuild the report from the recorded experiments"],
     ], [3.0, 3.75])
@@ -399,6 +402,7 @@ def report_body(report, baseline, results, data, main, adaptive, validation):
         "give a general convergence guarantee for arbitrary fixed steps."
     )
 
+    report_desktop_demo(report)
     new_page(report, "Appendix Original Gradient Descent Experiments")
     old = read_csv(baseline / "summary.csv")
     report.p(
@@ -438,6 +442,39 @@ def report_body(report, baseline, results, data, main, adaptive, validation):
     report.p(
         "[4] Course lecture on second-order and quasi-Newton methods. Student transcript and "
         "subsequent mathematical reconstruction, November 2026."
+    )
+
+
+def report_desktop_demo(report):
+    session = execute(exponential_c_zero_demo())
+    x, y = session.reference["point"]
+    new_page(report, "Appendix Desktop Demonstration")
+    report.p(
+        "In Optimization Lab, select Load C=0 demo, then Run experiment. This uses F1 from "
+        "(0, 0), the assignment coefficients with c set to zero, a gradient tolerance of 0.01 "
+        "and Broyden parameter φ = 0.5. Both methods use the same closed Golden Section search."
+    )
+    report.p(
+        f"The exponential now depends on y alone. Stationarity reduces to x = 0.5 and "
+        f"4y − exp(−y) + 2 = 0. This gives ({x:.6f}, {y:.6f}) and reference value "
+        f"{session.reference['value']:.9f}. The positive diagonal Hessian establishes uniqueness."
+    )
+    runs = [run.summary() for run in session.runs]
+    report.table(
+        ["Method", "Updates", "Final objective", "Gradient norm", "Nf", "Nh"],
+        [[row["label"].removesuffix(" with Golden Section"), row["iterations"], f"{row['objective']:.9f}",
+          f"{row['gradient_norm']:.3e}", row["function_evaluations"], row["hessian_evaluations"]] for row in runs],
+        [1.55, 0.7, 1.25, 1.25, 0.6, 0.6],
+    )
+    report.p(
+        "Both pass the gradient threshold in two updates and use the same number of objective "
+        "evaluations. Newton evaluates the analytical Hessian twice and reaches a smaller residual. "
+        "Broyden updates an approximation from gradient differences."
+    )
+    report.figure(
+        DESKTOP_SCREENSHOT,
+        "Figure 5. Convergence plots for the interactive F1 comparison with c = 0.",
+        width=6.45,
     )
 
 

@@ -14,7 +14,20 @@
 
 **Comparison.** The explicit-inverse and direct-solve Newton paths agree closely. The direct solve avoids forming a full inverse. BFGS and the Broyden variant evaluate zero analytical Hessians, while the fixed steps can overshoot. I also compared an adaptive parameter with the constant value. It helped in one unit-step case and hurt in another. I would report both results and keep the constant value as the main experimental variant.
 
-## What to show on screen
+## Live desktop demonstration
+
+Open `launch_optimizer_gui.cmd` or run `.venv\Scripts\python.exe run_gui.py` from CMD. Click **Load C=0 demo**, then **Run experiment**. The app selects F1 from (0, 0) with gradient tolerance 0.01, the Newton linear solve and Broyden with φ = 0.5. Both use the closed Golden Section search.
+
+> With c equal to zero, the exponential term depends only on y. The reference minimum value is about 0.651359. Both methods reach the gradient tolerance in two updates. Newton uses the exact Hessian twice. Broyden builds an approximation from gradient differences.
+
+1. In **Overview**, point to the reference minimum and the final gradient norms.
+2. In **Iterations**, show both sequences from the starting point to the final points.
+3. In **Convergence**, show the gradient norm and the line marking 0.01.
+4. In **Work**, choose **Hessian evaluations** to show two evaluations for Newton and zero for Broyden.
+
+For the initial-point example, click **Reset**, select **BFGS pair**, click **0, 10** and run. The unit-step run stops on a nonfinite trial after three accepted updates. Golden Section reaches the default tolerance in five.
+
+## Command line demonstrations
 
 1. Run the first demonstration and read the $X_k$ sequence aloud for a few steps.
 2. Open `comparison_results/figures/paths_f1_s2.png`. Follow the arrow that leaves the window in the unit-step quasi-Newton panel.
@@ -86,3 +99,11 @@ The direction and step length control how far an iterate moves toward the minimi
 **14. How can you reuse the framework?**
 
 I can supply a new objective value and gradient, give the solver a starting vector, and select a method and settings. Newton additionally needs the Hessian. The histories and work counters are returned through the same interface.
+
+**15. What does ten to the minus two mean in the demo?**
+
+It means 0.01. The app stops a converged run once the gradient norm falls below this value. The line search has a separate tolerance for the width of its interval.
+
+**16. Does the starting point affect convergence?**
+
+The starting point affects the path and can change whether a run reaches the tolerance. On F1 with the assignment coefficients, unit-step BFGS converges from the origin and stops on a nonfinite trial from (0, 10). The objective and its coefficients determine the unique global minimizer.

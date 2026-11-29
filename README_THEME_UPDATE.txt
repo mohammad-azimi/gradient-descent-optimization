@@ -1,23 +1,14 @@
-Gradient Descent report theme update
+Polytech report layout
 
-Extract all files from this update into the existing Gradient Descent project folder, beside run_experiments.py. Replace build_report.py when Windows asks.
+The report builder applies the university cover and page header to both report
+versions. The template artwork and cover fields are in polytech_assets. Edit
+polytech_assets/metadata.json to update the names, academic group or instructor.
 
-The required files are:
-build_report.py
-polytech_theme.py
-polytech_assets/cover_source.png
-polytech_assets/header_source.png
-polytech_assets/metadata.json
+Rebuild the comparative report from the validated repository results. Close
+the Word document before replacing it.
 
-Close the Word report before rebuilding it. In the existing activated Python environment, run:
+.venv\Scripts\python.exe build_report.py --comparison comparison_results
 
-python validate.py && python build_report.py
-
-The report is written to:
-report/Gradient_Descent_Group1_Report.docx
-
-The updated builder reads the current results folder on this computer. It uses those saved experiment values, timings and figures. The theme function checks that all original table contents and the main report text remain identical during formatting.
-
-The visual reference is the supplied Neural_Network_Optimization_Report.docx. Its cover artwork and page banner are reused through native Word crops. Titles are native editable Word text. The cover includes the student names, academic group and instructor supplied in that reference. These fields can be adjusted in polytech_assets/metadata.json.
-
-This update uses the dependencies already listed in the original project requirements.txt.
+The result is report\Gradient_Descent_Group1_Report.docx. Running build_report.py
+without --comparison produces report\Gradient_Descent_Baseline_Report.docx
+and its speaking notes beside it. Use --output to choose a different destination.

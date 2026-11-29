@@ -10,12 +10,29 @@ from numpy.testing import assert_allclose
 
 from optimization import OBJECTIVES
 from optimization.desktop import charts
-from optimization.desktop.session import DEFAULT_SETTINGS, Experiment, execute, export_session
+from optimization.desktop.session import DEFAULT_SETTINGS, Experiment, execute, exponential_c_zero_demo, export_session
 from optimization.exports import read_csv
 from optimization.reference import reference_for_objective
 
 
 class DesktopExperimentTests(unittest.TestCase):
+    def test_c_zero_demo_matches_reference_and_compares_equal_steps(self):
+        demo = exponential_c_zero_demo()
+        self.assertEqual(demo.objective.c, 0)
+        self.assertEqual(demo.settings.initial_point, (0, 0))
+        self.assertEqual(demo.settings.tolerance, 1e-2)
+        session = execute(demo)
+        x, y = session.reference["point"]
+        self.assertAlmostEqual(x, 0.5)
+        self.assertAlmostEqual(4*y - np.exp(-y) + 2, 0)
+        self.assertAlmostEqual(session.reference["value"], 0.6513588787235639)
+        self.assertEqual(demo.methods, ("newton_solve_golden", "broyden_golden"))
+        self.assertEqual([run.result.counts.hessian_evaluations for run in session.runs], [2, 0])
+        for run in session.runs:
+            self.assertEqual(run.result.status, "converged")
+            self.assertEqual(len(run.trace), 3)
+            self.assertLess(run.trace[-1]["gradient_norm"], demo.settings.tolerance)
+
     def test_custom_coefficients_update_derivatives_and_reference(self):
         for original in OBJECTIVES.values():
             with self.subTest(objective=original.key):

@@ -2,6 +2,7 @@ import argparse
 import csv
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from docx import Document
 from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT, WD_TABLE_ALIGNMENT
@@ -212,15 +213,21 @@ class Report:
 def main():
     parser = argparse.ArgumentParser(description="Generate the English report from saved results")
     parser.add_argument("--results", type=Path, default=ROOT/"results")
-    parser.add_argument("--output", type=Path, default=ROOT/"report"/"Gradient_Descent_Group1_Report.docx")
+    parser.add_argument("--output", type=Path, help="Destination for the selected Word report.")
     parser.add_argument("--comparison", type=Path, help="Include the Newton and quasi-Newton experiments.")
     args = parser.parse_args()
     if args.comparison is not None:
         from comparison_report import build_comparison
-        build_comparison(Report, args.results, args.comparison, args.output)
-        print(f"Report written to {args.output}")
-        return
-    result_dir = args.results.resolve()
+        output = args.output or ROOT/"report"/"Gradient_Descent_Group1_Report.docx"
+        build_comparison(Report, args.results, args.comparison, output)
+    else:
+        output = args.output or ROOT/"report"/"Gradient_Descent_Baseline_Report.docx"
+        with TemporaryDirectory() as assets:
+            build_baseline(args.results, output, Path(assets))
+    print(f"Report written to {output}")
+
+
+def build_baseline(result_dir, output, assets):
     metadata = json.loads((result_dir/"experiment.json").read_text(encoding="utf-8"))
     summary = metadata["summary"]
     if len(summary) != 4 or any(row["status"] != "converged" for row in summary):
@@ -234,7 +241,6 @@ def main():
         if row["function"] != saved["function"] or row["iterations"] != int(saved["iterations"]):
             raise ValueError("Summary files disagree. Rerun the full experiment command.")
     figures = result_dir/"figures"
-    assets = ROOT/"report"/"assets"/"equations"
     report = Report(assets)
     report.manifest = render_equations(assets)
     p = report.p("PETER THE GREAT ST PETERSBURG\nPOLYTECHNIC UNIVERSITY")
@@ -446,9 +452,9 @@ def main():
     report.heading("References", 2)
     report.p("[1] Uncond.docx. Course assignment supplied by the instructor. Questions 1 and 2, first data row of both parameter tables.")
     report.p("[2] Lecture_5_Uncond_1_2026.pptx. Unconditional Minimization Methods, Lecture 5. Supplied course slides. Slides 18 and 19, 21 and 22, and 24 through 28.")
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    report.doc.save(args.output)
-    restyle_report(args.output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    report.doc.save(output)
+    restyle_report(output)
     presentation = (
         "I implemented two first order gradient descent methods for both functions in the first row of our assignment. "
         "Both methods use the negative analytical gradient. The first method reduces the step until the sufficient decrease condition holds. "
@@ -462,8 +468,7 @@ def main():
         "The results show why iteration counts must be compared together with evaluation counts and final accuracy.\n\n"
         "SHOW: paths_f1.png, paths_f2.png, level_curve_geometry.png, orthogonality.png, evaluation_cost.png, then results/summary.csv.\n"
     )
-    (ROOT/"presentation.txt").write_text(presentation, encoding="utf-8")
-    print(f"Report written to {args.output}")
+    output.with_name(f"{output.stem}_presentation.txt").write_text(presentation, encoding="utf-8")
 
 
 if __name__ == "__main__":
