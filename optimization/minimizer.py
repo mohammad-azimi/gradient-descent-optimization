@@ -142,7 +142,7 @@ def _check_state(point, value, gradient):
         raise OptimizationFailure("nonfinite_gradient", "The gradient or its norm is non-finite.")
 
 
-def _line_step(oracle, point, value, gradient, direction, settings, counts):
+def _line_step(oracle, point, value, gradient, direction, settings, counts, safeguarded):
     def evaluate(alpha):
         try:
             change = float(oracle.change(point, alpha * direction, gradient, value))
@@ -152,6 +152,19 @@ def _line_step(oracle, point, value, gradient, direction, settings, counts):
             counts.nonfinite_line_trials += 1
             return math.inf
         return change
+
+    if safeguarded:
+        alpha = settings.line_upper
+        limit = getattr(oracle.objective, "maximum_step", None)
+        if limit is not None:
+            alpha = min(alpha, limit(point, direction))
+        slope = float(gradient @ direction)
+        for reductions in range(settings.max_backtracks + 1):
+            change = evaluate(alpha)
+            if alpha > 0 and change < 0 and change <= settings.armijo_epsilon * alpha * slope:
+                return alpha, change, "armijo", reductions, None
+            alpha *= settings.reduction_factor
+        raise OptimizationFailure("backtracking_limit", "No feasible sufficient-decrease step was found.")
 
     line = golden_section(evaluate, settings.line_lower, settings.line_upper,
                           settings.line_tolerance, settings.max_line_iterations,
@@ -166,7 +179,7 @@ def _line_step(oracle, point, value, gradient, direction, settings, counts):
     return line.alpha, line.value, locations.get(line.alpha, "interior"), line.iterations, line.width
 
 
-def _second_order(objective, method, settings):
+def _second_order(objective, method, settings, safeguarded):
     spec = METHODS[method]
     counts = Counts()
     oracle = Oracle(objective)
@@ -226,11 +239,11 @@ def _second_order(objective, method, settings):
                 raise OptimizationFailure("invalid_search_direction", "The direction is not finite and strictly descending.")
             residual = float(np.linalg.norm(matrix @ direction + gradient) / history[-1].gradient_norm)
             used_info = info
-            if spec.step == "unit":
+            if spec.step == "unit" and not safeguarded:
                 alpha, change, location, contractions, width = 1.0, None, "unit", 0, None
             else:
                 alpha, change, location, contractions, width = _line_step(
-                    oracle, x, value, gradient, direction, settings, counts,
+                    oracle, x, value, gradient, direction, settings, counts, safeguarded,
                 )
             next_point = x + alpha * direction
             if np.array_equal(next_point, x):
@@ -256,7 +269,9 @@ def _second_order(objective, method, settings):
             history.append(Iteration(
                 tuple(next_point), next_value, tuple(next_gradient),
                 float(np.linalg.norm(next_gradient)), snapshot(), alpha,
-                direction=tuple(direction), line_location=location, line_iterations=contractions,
+                direction=tuple(direction), line_location=location,
+                line_iterations=0 if safeguarded else contractions,
+                backtracks=contractions if safeguarded else 0,
                 line_width=width, objective_change=next_value - value if change is None else change,
                 previous_line_derivative=float(next_gradient @ direction),
                 relative_direction_residual=residual,
@@ -276,8 +291,8 @@ def _second_order(objective, method, settings):
                               perf_counter() - start, tuple(history), snapshot())
 
 
-def minimize(objective, method, settings=None):
-    """Run one registered configuration on a differentiable objective and a finite vector."""
+def minimize(objective, method, settings=None, *, safeguarded=False):
+    """Run a registered method. Safeguarded second-order runs use Armijo and an optional domain cap."""
     if method not in METHODS:
         raise ValueError(f"Unknown optimization method: {method}")
     settings = OptimizationSettings() if settings is None else settings
@@ -285,6 +300,8 @@ def minimize(objective, method, settings=None):
         raise TypeError("minimize expects OptimizationSettings.")
     settings.validate()
     if METHODS[method].family == "gradient":
+        if safeguarded:
+            raise ValueError("The safeguarded step rule requires a second-order or quasi-Newton method.")
         return _first_order(objective, method, settings)
     with np.errstate(over="ignore", invalid="ignore", divide="ignore", under="ignore"):
-        return _second_order(objective, method, settings)
+        return _second_order(objective, method, settings, safeguarded)

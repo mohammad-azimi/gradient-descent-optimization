@@ -24,3 +24,30 @@ Open the full report.
 start "" "report\Gradient_Descent_Group1_Report.docx"
 
 See README.md for fresh experiments and report generation.
+
+Linear programming practicals
+
+In the existing app, click Linear programming. Load the default example or
+edit its coefficients. Use Run all tasks for the original primal and dual
+references and penalties, and the modified-primal barrier.
+
+To reproduce the results and compare with HiGHS:
+
+set "LP_RUN=%TEMP%\optimization-lp-%RANDOM%-%RANDOM%"
+.venv\Scripts\python.exe run_constrained.py --sensitivity --timing-repeats 9 --output "%LP_RUN%"
+start "" "%LP_RUN%\summary.csv"
+
+To run another example:
+
+.venv\Scripts\python.exe run_constrained.py --problem examples\linear_program_edited.json --output "%LP_RUN%-edited"
+
+After reviewing and testing the applied update, stage and commit the files in
+the existing repository. The patch can stage them with git apply --index.
+
+git diff --cached --stat
+git commit -m "Add constrained optimization tasks to Optimization Lab"
+git push
+
+Optional GitHub metadata for the same repository:
+
+gh repo edit --description "SPbPU optimization lab for gradient methods, linear programming, duality and penalty methods." --add-topic linear-programming --add-topic numerical-optimization --add-topic constrained-optimization --add-topic tkinter

@@ -155,7 +155,8 @@ class Report:
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p.paragraph_format.keep_with_next = True
         p.paragraph_format.space_after = Pt(3)
-        shape = p.add_run().add_picture(str(file), width=Inches(width))
+        source = str(file) if isinstance(file, Path) else file
+        shape = p.add_run().add_picture(source, width=Inches(width))
         shape._inline.docPr.set("descr", caption)
         p = self.p(caption, "Caption")
         p.alignment = WD_ALIGN_PARAGRAPH.LEFT

@@ -116,6 +116,7 @@ class OptimizationLab:
         self.cancel_event = None
         self.session = None
         self.plot_cache = {}
+        self.linear_programming = None
         self.run_labels = {}
 
         self.objective_var = tk.StringVar(root, value=next(iter(OBJECTIVE_LABELS)))
@@ -159,6 +160,20 @@ class OptimizationLab:
         self.export_button = ttk.Button(header, text="Export session", command=self._export,
                                         style="Header.TButton", state="disabled")
         self.export_button.pack(side="right")
+        ttk.Button(header, text="Linear programming", command=self.open_linear_programming,
+                   style="Header.TButton").pack(side="right", padx=(0, 8))
+
+    def open_linear_programming(self):
+        from .linear_programming import LinearProgrammingWindow
+
+        session = self.linear_programming
+        if session is None or not session.window.winfo_exists():
+            self.linear_programming = LinearProgrammingWindow(self.root)
+        else:
+            session.window.deiconify()
+            session.window.lift()
+            session.window.focus_set()
+
 
     def _sidebar(self):
         panel = ttk.Frame(self.root, style="Side.TFrame", width=314)
@@ -742,6 +757,8 @@ class OptimizationLab:
         self.root.attributes("-fullscreen", False)
 
     def _close(self):
+        if self.linear_programming and self.linear_programming.window.winfo_exists():
+            self.linear_programming.close()
         self._cancel()
         self.root.destroy()
 

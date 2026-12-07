@@ -1,0 +1,20 @@
+min W = 12 y1 + 10 y2 + 8 y3 + 2 y4+ - 2 y4-
+  2 y1 + y2 + y3 + y4+ - y4- - s1 = 4
+  y1 + 2 y2 + y3 - y4+ + y4- - s2 = 3
+  y1 - y2 + y4+ - y4- = 2
+  y1, y2, y3, y4+, y4-, s1, s2 >= 0
+
+A (3 x 7), rank 3
+[[ 2.  1.  1.  1. -1. -1. -0.]
+ [ 1.  2.  1. -1.  1. -0. -1.]
+ [ 1. -1.  0.  1. -1. -0. -0.]]
+b = [4. 3. 2.]
+c = [12. 10.  8.  2. -2.  0.  0.]
+
+Original variables
+y1 = y1
+y2 = y2
+y3 = y3
+y4 = y4+ minus y4-
+s1 is the surplus for row 1.
+s2 is the surplus for row 2.

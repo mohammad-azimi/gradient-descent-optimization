@@ -1,6 +1,6 @@
 # Optimization Lab
 
-Compare gradient descent, Newton, BFGS and Broyden-class methods on two unconstrained objectives. The desktop app runs the same Python solver as the command-line experiments and displays every iterate, the convergence plots and the computational cost.
+Optimization Lab supports unconstrained minimization and three constrained optimization practicals. Compare gradient descent, Newton, BFGS and Broyden on the original course objectives, or edit and solve a linear program in the same Tkinter desktop app. The command-line and desktop experiments share the numerical code.
 
 This project uses the Group 1 parameters from the Methods of Optimization and Decision Making assignment at Peter the Great St. Petersburg Polytechnic University. The [comparative report](report/Gradient_Descent_Group1_Report.docx) explains the mathematics and results. The [presentation notes](presentation_comparison.md) include the live walkthrough and answers to common questions.
 
@@ -20,6 +20,41 @@ Launch with the existing environment or double-click `launch_optimizer_gui.cmd`.
 ```cmd
 .venv\Scripts\python.exe run_gui.py
 ```
+
+## Linear programming practicals
+
+Open **Linear programming** from the app header. Edit the objective, coefficients, relations, right-hand sides and variable signs on the left. **Forms** shows the general, symmetrical and canonical models, the dual of the original model and its canonical form. **Run all tasks** computes both original references, both exterior penalty runs and the modified-primal barrier run.
+
+| Task | Models solved | Desktop evidence |
+| --- | --- | --- |
+| 1. Feasible extreme points | Original primal and its original-form dual | Each column combination, determinant, row-scaled condition number, basic solution, original-space vertices and complementary slackness |
+| 2. Quadratic exterior penalty | The same original primal and dual | Separate inequality and equality residuals, penalty schedule, auxiliary objective, inner work and convergence |
+| 3. Logarithmic interior barrier | Modified primal with the equality rows removed | Phase I starting point, minimum accepted slack, barrier schedule and comparison with a separate extreme-points reference |
+
+The canonical converter splits each free variable, negates each nonpositive variable and adds slack or surplus columns to inequalities. It retains original equality rows. Symmetrical form uses only ≤ inequalities and nonnegative variables for either objective sense. The dual constructor transposes the original coefficient matrix and derives signs and constraint relations from the original primal.
+
+The reference solver enumerates each independent-row basis using `itertools.combinations`. It checks the raw determinant with `numpy.linalg.slogdet` and solves each nonsingular row-scaled square system with `numpy.linalg.solve`. This directly computes the basic vector. Feasibility checks include nonnegativity and the full equality residual. The rank of the active original constraints distinguishes original vertices from extra mapped points introduced by free-variable splitting. A normalized recession problem checks for directions that improve the objective. The solver reports numerical uncertainty if a rank, basis or residual check is inconclusive.
+
+The exterior method minimizes the signed original objective plus `R P(x)`, where `P` is the sum of squared positive inequality violations and squared equality residuals. The barrier method minimizes the signed objective minus `mu sum(log(slack))`. The two methods reuse the BFGS search directions and update logic. A shared Armijo step rule allows short steps, and the barrier caps each step at 99% of the distance to the first boundary along the direction. The default BFGS setting converged on both sample inputs, including the sample with a nonunique modified optimum. Broyden is available for both methods. The barrier also offers Newton.
+
+![Linear programming comparison for the three course tasks](docs/linear_programming_comparison.png)
+
+### Reproduce the constrained results
+
+Run from the repository root in Windows CMD.
+
+```cmd
+set "LP_RUN=%TEMP%\optimization-lp-%RANDOM%-%RANDOM%"
+.venv\Scripts\python.exe run_constrained.py --sensitivity --timing-repeats 9 --output "%LP_RUN%"
+.venv\Scripts\python.exe run_constrained.py --problem examples\linear_program_edited.json --output "%LP_RUN%-edited"
+.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+[Measured summary](constrained_results/summary.csv) and [independent HiGHS cross-check](constrained_results/independent_reference.csv) cover the default model. The original primal and dual references both give objective 29 and a zero duality gap. The inequality-only model has reference objective 94/3. The exterior approximations are 29.0000003375 and 28.9999993400. The final barrier objective is approximately 31.3333330333 with strictly positive slack. All approximate runs meet the configured tolerance. The [English demonstration script](presentation_constrained.md) includes questions and answers for the three tasks.
+
+To rebuild the English Word report using a saved run, use `build_constrained_report.py --results` with that run directory.
+
+**Export results** writes the model forms, basis decisions, reconstructed points, outer and inner histories, comparison CSV and JSON, and PNG figures. The CLI can also export the coefficient sensitivity grid and timing medians. An exterior solution may still violate a constraint within tolerance. The barrier's `m × mu` gap estimate assumes a sufficiently stationary auxiliary solution. Enumeration grows as a binomial coefficient and is suited to small models. The desktop editor has three variables and four constraint rows. The model and enumeration code accept larger arrays, subject to the computational cost of enumeration.
 
 ## Desktop experiments
 
@@ -126,6 +161,9 @@ print(run.status, run.history[-1].point, run.counts)
 | Entry point | Purpose |
 | --- | --- |
 | `run_gui.py` | Tkinter desktop app and session export |
+| `run_constrained.py` | Linear-programming benchmarks, HiGHS cross-check, CSV/JSON and PNG exports |
+| `optimization/constrained/model.py` and `extreme_points.py` | LP forms, dual construction, bases and recession directions |
+| `optimization/constrained/penalty.py` | Exterior and interior objectives, strict feasibility and outer iterations |
 | `run_comparison.py` and `validate_comparison.py` | Comparative experiments and export validation |
 | `run_experiments.py` and `validate.py` | Original first-order experiments and validation |
 | `build_report.py` | Word reports. Pass `--comparison` to build the full report. |

@@ -1,0 +1,4 @@
+problem,enumeration,highs,objective,point,match
+primal,optimal,optimal,29.0,"[-0.0, 5.0, 7.0]",True
+dual,optimal,optimal,29.0,"[2.5, -0.0, -0.0, -0.5]",True
+modified,optimal,optimal,31.333333333333336,"[-0.0, 7.333333333333333, 4.666666666666667]",True
