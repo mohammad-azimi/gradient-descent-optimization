@@ -1,3 +1,6 @@
+# Run the original gradient-descent experiment grid, record numerical work and produce
+# reproducible figures.
+
 import argparse
 from dataclasses import asdict, replace
 from datetime import datetime, timezone
@@ -19,6 +22,7 @@ ROOT = Path(__file__).resolve().parent
 
 
 
+# Add accuracy against the verified solution and checks on the geometry of accepted steps.
 def enhanced_summary(result, references):
     row = result.summary()
     ref = references[result.objective]
@@ -31,6 +35,7 @@ def enhanced_summary(result, references):
     return row
 
 
+# Load the assignment configuration, apply CLI changes and run the selected experiments.
 def main():
     parser = argparse.ArgumentParser(description="Group 1 unconstrained minimization experiments")
     parser.add_argument("--config", type=Path, default=ROOT/"config.json")
@@ -48,6 +53,8 @@ def main():
     parser.add_argument("--no-sweeps", action="store_true")
     parser.add_argument("--no-plots", action="store_true")
     args = parser.parse_args()
+    # Keep default settings in a file so the same experiments can be reproduced or changed
+    # from the command line.
     values = json.loads(args.config.read_text(encoding="utf-8"))
     for name in ["initial_step", "reduction_factor", "armijo_epsilon", "tolerance", "line_tolerance", "max_iterations"]:
         value = getattr(args, name)
@@ -74,6 +81,8 @@ def main():
             row = enhanced_summary(result, refs)
             write_csv(out/"histories"/f"{key}_{method}.csv", result.history)
             solve(objective, method, settings)
+            # After the warm-up, time repeated solves with the same status, iteration count
+            # and evaluation count.
             timings = []
             for repeat in range(args.benchmark_repeats):
                 measured = solve(objective, method, settings)
@@ -93,6 +102,8 @@ def main():
                   f" Nf={result.function_evaluations} Ng={result.gradient_evaluations}")
     write_csv(out/"summary.csv", summary)
     write_csv(out/"benchmark_times.csv", benchmarks)
+    # Record the environment and measurement conventions alongside the traces for future
+    # validation.
     metadata = {
         "created_utc": datetime.now(timezone.utc).isoformat(),
         "settings": asdict(settings), "references": refs, "summary": summary,
@@ -104,6 +115,8 @@ def main():
         "timing_convention": "perf_counter inside solve, including history, excluding I/O, plots, references and diagnostics; one warm-up then repeated solves",
     }
     write_json(out/"experiment.json", metadata)
+    # Change one starting condition or tolerance at a time to see how it affects
+    # convergence.
     if not args.no_sweeps:
         tolerance_rows, step_rows, line_rows, start_rows = [], [], [], []
         for key in functions:
@@ -129,6 +142,8 @@ def main():
         write_csv(out/"step_sweep.csv", step_rows)
         write_csv(out/"line_accuracy_sweep.csv", line_rows)
         write_csv(out/"initial_point_sweep.csv", start_rows)
+        # Construct a start near the cosine minimum along the least-curved direction for an
+        # open-bracket boundary case.
         direction = np.linalg.eigh(np.array([[1.0, -1.0], [-1.0, 3.0]]))[1][:, 0]
         boundary_start = tuple(np.array([0.5, -0.5])+0.01*direction)
         boundary = solve(OBJECTIVES["f2"], "golden", replace(settings, initial_point=boundary_start))

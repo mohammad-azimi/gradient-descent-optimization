@@ -1,3 +1,6 @@
+# Manage the Tkinter workspace for unconstrained experiments and open the linear programming
+# window.
+
 from concurrent.futures import CancelledError
 from dataclasses import replace
 import math
@@ -48,10 +51,14 @@ SUMMARY_COLUMNS = [
 ]
 
 
+# Use a consistent compact format for finite values and a placeholder for missing
+# diagnostics.
 def number(value, digits=8):
     return f"{value:.{digits}g}" if value is not None and math.isfinite(value) else "-"
 
 
+# Convert localized widget text to a finite number and retain the field name in validation
+# errors.
 def parse(value, cast, label):
     try:
         result = cast(value.strip().replace("−", "-").replace("٫", "."))
@@ -71,6 +78,7 @@ def coordinate_text(point):
     return f"({number(point[0])}, {number(point[1])})"
 
 
+# Build a scrollable table that can be reused by both desktop windows.
 def make_table(parent, columns, height=10):
     frame = ttk.Frame(parent, style="White.TFrame")
     tree = ttk.Treeview(frame, columns=[col[0] for col in columns], show="headings", height=height,
@@ -89,6 +97,7 @@ def make_table(parent, columns, height=10):
     return frame, tree
 
 
+# Apply the schema that controls each table column's label, alignment and minimum width.
 def configure_columns(tree, columns):
     tree.configure(columns=[col[0] for col in columns])
     for key, title, width, anchor in columns:
@@ -96,6 +105,7 @@ def configure_columns(tree, columns):
         tree.column(key, width=width, minwidth=width-10, anchor=anchor, stretch=width >= 62)
 
 
+# Own the main window, current experiment, worker messages and cached figures.
 class OptimizationLab:
     def __init__(self, root, *, autorun=True):
         self.root = root
@@ -163,7 +173,10 @@ class OptimizationLab:
         ttk.Button(header, text="Linear programming", command=self.open_linear_programming,
                    style="Header.TButton").pack(side="right", padx=(0, 8))
 
+    # Reuse the existing linear programming window when it is still open.
     def open_linear_programming(self):
+        # Import the secondary window on demand because it also shares the table helpers in
+        # this module.
         from .linear_programming import LinearProgrammingWindow
 
         session = self.linear_programming
@@ -175,6 +188,7 @@ class OptimizationLab:
             session.window.focus_set()
 
 
+    # Keep the run controls fixed while the experiment inputs scroll.
     def _sidebar(self):
         panel = ttk.Frame(self.root, style="Side.TFrame", width=314)
         panel.grid(row=1, column=0, sticky="ns")
@@ -200,6 +214,7 @@ class OptimizationLab:
                                          state="disabled")
         self.cancel_button.pack(side="right", padx=(7, 0))
 
+    # Bind editable coefficients, starting points, stopping rules and method presets.
     def _form(self, canvas, form):
         title = ttk.Frame(form, style="Side.TFrame")
         title.pack(fill="x", pady=(0, 13))
@@ -257,6 +272,8 @@ class OptimizationLab:
         ttk.Button(settings, text="Load C=0 demo", style="Side.TButton",
                    command=self._load_c_zero_demo).pack(side="right", padx=(6, 0))
 
+        # Support the mouse-wheel events used by Windows and Linux for widgets nested in the
+        # scrollable form.
         def bind_scroll(widget):
             widget.bind("<MouseWheel>", lambda event: canvas.yview_scroll(-int(event.delta / 120), "units"),
                         add="+")
@@ -274,6 +291,7 @@ class OptimizationLab:
         ttk.Label(frame, text=label, style="SideMuted.TLabel" if side else "Muted.TLabel").pack(anchor="w")
         ttk.Entry(frame, textvariable=var, width=width).pack(fill="x", pady=(2, 0))
 
+    # Attach summary, iteration and chart panels to the same experiment view.
     def _workspace(self):
         work = ttk.Frame(self.root, padding=(18, 12, 18, 12))
         work.grid(row=1, column=1, sticky="nsew")
@@ -395,6 +413,7 @@ class OptimizationLab:
     def _load_c_zero_demo(self):
         self._fill_form(exponential_c_zero_demo())
 
+    # Apply a complete preset so the display and solver inputs describe the same experiment.
     def _fill_form(self, experiment):
         objective, settings = experiment.objective, experiment.settings
         self.objective_var.set(next(label for label, key in OBJECTIVE_LABELS.items() if key == objective.key))
@@ -433,6 +452,7 @@ class OptimizationLab:
         content.pack(fill="both", expand=True)
         return window, content
 
+    # Let the user replace a preset with a specific list of comparison methods.
     def _choose_methods(self):
         window, panel = self._dialog("Choose optimization methods")
         ttk.Label(panel, text="Methods for this experiment", style="PageTitle.TLabel").pack(anchor="w")
@@ -450,6 +470,7 @@ class OptimizationLab:
 
         self._dialog_actions(panel, window, save)
 
+    # Edit solver safeguards separately from the main demonstration inputs.
     def _advanced_settings(self):
         window, panel = self._dialog("Advanced settings")
         ttk.Label(panel, text="Solver and timing settings", style="PageTitle.TLabel").grid(
@@ -499,6 +520,7 @@ class OptimizationLab:
         ttk.Button(actions, text="Apply", command=action).pack(side="right")
         ttk.Button(actions, text="Cancel", command=window.destroy).pack(side="right", padx=(0, 7))
 
+    # Snapshot the form into a numerical request before starting background work.
     def _experiment(self):
         key = OBJECTIVE_LABELS[self.objective_var.get()]
         objective = replace(OBJECTIVES[key], **{
@@ -532,6 +554,8 @@ class OptimizationLab:
         self.status_text.set("Starting experiment")
         queue = self.event_queue
 
+        # Keep solver work off the UI thread and report progress, failures and completion
+        # through the queue.
         def worker():
             try:
                 session = execute(experiment, lambda *progress: queue.put(("progress", progress)), stop.is_set)
@@ -543,6 +567,7 @@ class OptimizationLab:
 
         Thread(target=worker, name="optimization-experiment", daemon=True).start()
 
+    # Handle progress, cancellation and result rendering on the Tkinter thread.
     def _poll(self):
         while True:
             try:
@@ -571,10 +596,13 @@ class OptimizationLab:
 
     def _cancel(self):
         if self.cancel_event is not None:
+            # Cancellation is cooperative. The worker checks this event between complete
+            # solver calls.
             self.cancel_event.set()
             self.cancel_button.configure(state="disabled")
             self.status_text.set("Stopping after the active solver call")
 
+    # Refresh the overview, iteration selectors and chart cache from one completed session.
     def _present(self, session):
         self.session = session
         experiment = session.experiment
@@ -642,6 +670,7 @@ class OptimizationLab:
     def _selected_runs(self):
         return (self.run_labels.get(self.selected_a.get()), self.run_labels.get(self.selected_b.get()))
 
+    # Align accepted iterates by index when comparing two traces of different lengths.
     def _populate_iterations(self, _event=None):
         a, b = self._selected_runs()
         if not a:
@@ -663,6 +692,7 @@ class OptimizationLab:
         self.iter_table.selection_set("0")
         self._inspect_iteration()
 
+    # Show the direction, reference error and update diagnostics for the selected step.
     def _inspect_iteration(self, _event=None):
         selected = self.iter_table.selection()
         if not selected:
@@ -706,6 +736,7 @@ class OptimizationLab:
             self._remove_plot(name)
         self._draw_visible_chart()
 
+    # Create a Matplotlib canvas lazily for the active tab and cache it for the current session.
     def _draw_visible_chart(self, _event=None):
         name = self._current_chart()
         if not self.session or name is None or name in self.plot_cache:
@@ -720,6 +751,8 @@ class OptimizationLab:
         toolbar.pack(side="bottom", fill="x")
         canvas.get_tk_widget().pack(fill="both", expand=True)
         canvas.draw_idle()
+        # Keep both the canvas and its figure alive while the chart belongs to the active
+        # session.
         self.plot_cache[name] = canvas, figure
 
     def _figure(self, name):
@@ -730,6 +763,7 @@ class OptimizationLab:
             return charts.convergence(self.session)
         return charts.work(self.session, self.cost_metric.get())
 
+    # Generate publication figures and delegate the file export to the session module.
     def _export(self):
         if self.session is None:
             return
@@ -763,6 +797,7 @@ class OptimizationLab:
         self.root.destroy()
 
 
+# Start the Tkinter event loop and surface a clear error if the display cannot be opened.
 def main():
     try:
         root = tk.Tk()

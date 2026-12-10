@@ -1,3 +1,6 @@
+# Independently verify the original gradient-descent calculations and their exported
+# sensitivity results.
+
 import argparse
 import csv
 from dataclasses import replace
@@ -20,6 +23,7 @@ def check(condition, message):
         raise AssertionError(message)
 
 
+# Provide a simple quadratic with a known gradient and independently countable work.
 class Quadratic:
     key = "quadratic"
 
@@ -33,6 +37,8 @@ class Quadratic:
         return float(np.dot(gradient, displacement)+np.dot(displacement, displacement)/2)
 
 
+# Check derivatives, line searches, references, descent trajectories and saved sweep
+# outputs.
 def main():
     parser = argparse.ArgumentParser(description="Independent numerical checks")
     parser.add_argument("--results", type=Path, default=ROOT/"results")
@@ -46,6 +52,8 @@ def main():
     else:
         settings = Settings()
     checks = []
+    # Use reproducible sample points for centered finite differences and objective-increment
+    # checks.
     rng = np.random.default_rng(2026)
     gradient_error = hessian_error = difference_error = 0.0
     for obj in OBJECTIVES.values():
@@ -65,6 +73,8 @@ def main():
     checks.append({"name": "Derivatives and stable objective increments", "passed": True,
                    "max_gradient_relative_error": gradient_error, "max_hessian_relative_error": hessian_error,
                    "max_increment_relative_error": difference_error})
+    # Verify the scalar minimum and count how often Golden Section reuses a stored function
+    # value.
     calls = []
 
     def parabola(alpha):
@@ -116,6 +126,8 @@ def main():
                     check(0 < alpha < 1, "Golden section left the lecture interval")
                     derivative = lambda a: float(np.dot(obj.gradient(point-a*gradient), -gradient))
                     check(derivative(0) < 0, "Line direction is not descent")
+                    # A change from negative to positive derivative brackets an interior
+                    # minimum. Otherwise check the endpoint limit.
                     if derivative(1) > 0:
                         interior_steps += 1
                         exact_alpha = brentq(derivative, 0, 1, xtol=1e-14)
@@ -132,6 +144,8 @@ def main():
     checks.append({"name": "Four descent runs and line search geometry", "passed": True,
                    "max_alpha_difference_from_brent": max_step_difference, "runs": run_checks,
                    "main_interior_line_steps": interior_steps, "main_boundary_line_steps": boundary_steps})
+    # Use the known low-curvature direction to reproduce a case whose best line step
+    # approaches one.
     direction = np.linalg.eigh(np.array([[1.0, -1.0], [-1.0, 3.0]]))[1][:, 0]
     start = np.array([0.5, -0.5])+0.01*direction
     gradient = OBJECTIVES["f2"].gradient(start)

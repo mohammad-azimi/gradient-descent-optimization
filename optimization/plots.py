@@ -1,3 +1,5 @@
+# Render the archived first-order experiments as figures for the baseline report.
+
 from pathlib import Path
 
 import matplotlib
@@ -13,15 +15,18 @@ from .solvers import METHOD_NAMES
 COLORS = {"division": "#176A9E", "golden": "#C15C17"}
 
 
+# Extract the accepted two-dimensional iterates from the first-order history.
 def points(result):
     return np.array([[h["x"], h["y"]] for h in result.history])
 
 
+# Write a high-resolution figure and release it before the next batch plot.
 def save(fig, path):
     fig.savefig(path, dpi=220, bbox_inches="tight", facecolor="white")
     plt.close(fig)
 
 
+# Plot one method over objective contours, optionally using shared limits for comparison.
 def contour_path(ax, result, reference, common_cloud=None):
     objective = OBJECTIVES[result.objective]
     path = points(result)
@@ -34,6 +39,7 @@ def contour_path(ax, result, reference, common_cloud=None):
               center[1]-0.68*span, center[1]+0.68*span]
     xx, yy = np.meshgrid(np.linspace(*limits[:2], 360), np.linspace(*limits[2:], 360))
     z = objective.grid(xx, yy)
+    # Space contours geometrically near the reference value to show the last accepted steps.
     largest = float(np.percentile(z-reference["value"], 95))
     levels = reference["value"]+np.geomspace(max(largest*3e-4, 1e-4), largest, 16)
     lines = ax.contour(xx, yy, z, levels=levels, colors="#AAB5BC", linewidths=0.75)
@@ -49,6 +55,7 @@ def contour_path(ax, result, reference, common_cloud=None):
         if np.linalg.norm(end-start) > span*0.015:
             ax.annotate("", xy=end, xytext=start,
                         arrowprops={"arrowstyle": "->", "lw": 1.5, "color": color})
+    # Label a few well-separated iterates so crowded paths remain legible.
     labelled = []
     for k in range(min(len(path), 4)):
         if all(np.linalg.norm(path[k]-p) > span*0.08 for p in labelled):
@@ -61,6 +68,7 @@ def contour_path(ax, result, reference, common_cloud=None):
                  f"{result.iterations} updates, $\\|g\\|$ = {result.history[-1]['gradient_norm']:.2e}", fontsize=11)
 
 
+# Export paths, convergence, surfaces and gradient-evaluation comparisons from solved runs.
 def make_plots(runs, references, destination, tolerance):
     destination = Path(destination)
     destination.mkdir(parents=True, exist_ok=True)
@@ -77,6 +85,7 @@ def make_plots(runs, references, destination, tolerance):
         items = groups[key]
         fig, axs = plt.subplots(1, len(items), figsize=(4.6*len(items), 4.9),
                                 constrained_layout=True, squeeze=False)
+        # Use one viewport across methods to make their trajectories visually comparable.
         common = np.vstack([points(r) for r in items]+[np.array(references[key]["point"]).reshape(1, 2)])
         for ax, result in zip(axs[0], items):
             contour_path(ax, result, references[key], common)
@@ -121,6 +130,8 @@ def make_plots(runs, references, destination, tolerance):
         fig.text(0.92, 0.52, "$f(x,y)$", rotation=90, ha="center", va="center")
         ax.legend(fontsize=8)
         save(fig, destination/f"surface_{key}.png")
+    # Group plots of step geometry and evaluation cost by objective after the per-run
+    # figures.
     keys = sorted(groups)
     fig, axs = plt.subplots(1, len(keys), figsize=(6*len(keys), 4.4), constrained_layout=True, squeeze=False)
     for ax, key in zip(axs[0], keys):

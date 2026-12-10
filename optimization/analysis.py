@@ -1,15 +1,21 @@
+# Convert accepted iterates into convergence and work measurements for export and plotting.
+
 from dataclasses import asdict
 import math
 
 import numpy as np
 
 
+# Represent missing or nonfinite measurements as empty values in downstream tables.
 def finite(value):
     return float(value) if value is not None and math.isfinite(value) else None
 
 
+# Align objective, step and error diagnostics by accepted iteration number.
 def convergence_rows(run, reference, local_radius):
     point_ref = np.asarray(reference["point"]) if reference is not None else None
+    # Ignore error ratios at the scale of roundoff, where rounding dominates the reference
+    # distance.
     floor = (64 * np.finfo(float).eps * max(1.0, np.linalg.norm(point_ref))
              if point_ref is not None else None)
     rows, errors = [], []
@@ -22,6 +28,8 @@ def convergence_rows(run, reference, local_radius):
         if valid_pair:
             ratio = error / previous_error
             quadratic_ratio = ratio / previous_error
+            # Estimate the local convergence order only from three shrinking errors inside
+            # the selected neighborhood.
             if (len(errors) >= 2 and errors[-2] is not None
                     and floor < error < previous_error < errors[-2] <= local_radius):
                 previous_log_ratio = math.log(previous_error) - math.log(errors[-2])

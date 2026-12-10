@@ -1,3 +1,6 @@
+# Test the desktop experiment model without requiring a window or a running Tkinter event
+# loop.
+
 from concurrent.futures import CancelledError
 from dataclasses import replace
 import json
@@ -16,6 +19,8 @@ from optimization.reference import reference_for_objective
 
 
 class DesktopExperimentTests(unittest.TestCase):
+    # Protect the live demonstration's edited objective, reference and matching line-search
+    # policy.
     def test_c_zero_demo_matches_reference_and_compares_equal_steps(self):
         demo = exponential_c_zero_demo()
         self.assertEqual(demo.objective.c, 0)
@@ -33,6 +38,8 @@ class DesktopExperimentTests(unittest.TestCase):
             self.assertEqual(len(run.trace), 3)
             self.assertLess(run.trace[-1]["gradient_norm"], demo.settings.tolerance)
 
+    # Verify that a coefficient change reaches the objective, its derivatives and its
+    # independent solution.
     def test_custom_coefficients_update_derivatives_and_reference(self):
         for original in OBJECTIVES.values():
             with self.subTest(objective=original.key):
@@ -61,6 +68,7 @@ class DesktopExperimentTests(unittest.TestCase):
                 self.assertEqual(run.trace[-1]["objective"],
                                  objective.value(run.result.history[-1].point))
 
+    # Keep reference errors unavailable when the model cannot certify a global minimum.
     def test_unverified_global_reference_leaves_error_columns_empty(self):
         objective = replace(OBJECTIVES["f2"], a=0.15)
         session = execute(Experiment(objective, DEFAULT_SETTINGS, ("newton_solve_fixed",)))
@@ -70,6 +78,8 @@ class DesktopExperimentTests(unittest.TestCase):
         self.assertIsNone(row["point_error"])
         self.assertIsNone(row["objective_gap"])
 
+    # Retain stopped runs and keep adaptive results distinct from their standard
+    # counterparts.
     def test_experiment_keeps_stops_and_compares_adaptive_variant(self):
         settings = replace(DEFAULT_SETTINGS, initial_point=(0, 10))
         session = execute(Experiment(OBJECTIVES["f1"], settings,
@@ -84,6 +94,7 @@ class DesktopExperimentTests(unittest.TestCase):
         self.assertEqual(len(session.runs[1].trace), 6)
         self.assertTrue(all(run.timings and len(run.timings) == 2 for run in session.runs))
 
+    # Check that a completed session exports enough data to reproduce and inspect its run.
     def test_export_records_inputs_outcomes_histories_and_figures(self):
         settings = replace(DEFAULT_SETTINGS, initial_point=(-1, 2), tolerance=1e-7)
         session = execute(Experiment(OBJECTIVES["f2"], settings, ("division", "bfgs_golden")))
@@ -107,6 +118,7 @@ class DesktopExperimentTests(unittest.TestCase):
                 self.assertTrue(plot.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
             self.assertEqual(len(list((output / "figures").glob("*.png"))), 3)
 
+    # Test the cancellation boundary between solver calls.
     def test_stop_request_can_prevent_next_solver_call(self):
         experiment = Experiment(OBJECTIVES["f1"], DEFAULT_SETTINGS, ("division", "bfgs_golden"))
         self.assertRaises(CancelledError, execute, experiment, cancelled=lambda: True)

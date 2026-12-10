@@ -1,3 +1,6 @@
+# Run the three constrained practical tasks and prepare comparison, validation and export
+# data.
+
 from dataclasses import asdict, dataclass, replace
 import math
 from pathlib import Path
@@ -17,6 +20,7 @@ PROBLEM_NAMES = {"primal": "Original primal", "dual": "Original dual", "modified
 METHOD_NAMES = {"extreme": "Extreme points", "exterior": "Exterior penalty", "barrier": "Interior barrier"}
 
 
+# Group problem snapshots with exact references and numerical approximations.
 @dataclass(frozen=True)
 class Study:
     problems: dict
@@ -31,6 +35,7 @@ class Study:
         return None
 
 
+# Dispatch the selected tasks on the original primal, its dual and the modified primal.
 def run_study(problem, tasks=TASKS, exterior=EXTERIOR_DEFAULT, barrier=BARRIER_DEFAULT,
               starts=None, previous=None):
     if not tasks or any(task not in TASKS for task in tasks):
@@ -45,6 +50,7 @@ def run_study(problem, tasks=TASKS, exterior=EXTERIOR_DEFAULT, barrier=BARRIER_D
         references.update(previous.references)
         approximations.update(previous.approximations)
     starts = {} if starts is None else starts
+    # Exterior runs use the original primal and dual. The barrier runs on the modified problem.
     keys = []
     if "extreme" in tasks or "exterior" in tasks:
         keys.extend(("primal", "dual"))
@@ -60,6 +66,7 @@ def run_study(problem, tasks=TASKS, exterior=EXTERIOR_DEFAULT, barrier=BARRIER_D
     return Study(models, references, approximations)
 
 
+# Build one comparison row per available problem and method.
 def summary(study):
     rows = []
     for key in PROBLEM_NAMES:
@@ -82,6 +89,8 @@ def summary(study):
         rows.append(row)
         if key not in study.approximations:
             continue
+        # Point error is meaningful when the reference solution is unique. Objective error
+        # is still useful at a tied optimum.
         run = study.approximations[key]
         final = run.final
         rows.append(dict(row, method="barrier" if key == "modified" else "exterior",
@@ -101,6 +110,7 @@ def summary(study):
     return rows
 
 
+# Flatten outer-stage results with inner solver counts for the displayed history.
 def stage_rows(run):
     records = []
     for stage in run.history:
@@ -119,6 +129,8 @@ def verify_against_highs(study):
     for key, result in study.references.items():
         model = study.problems[key]
         G, h, E, f = model.constraints()
+        # All original sign restrictions are already in G and h. Free SciPy bounds avoid
+        # imposing a second set of restrictions.
         reference = linprog(model.objective_for_minimization, A_ub=G, b_ub=h,
                             A_eq=E, b_eq=f, bounds=[(None, None)] * model.c.size, method="highs")
         status = {0: "optimal", 2: "infeasible", 3: "unbounded"}.get(reference.status, "inconclusive")
@@ -131,6 +143,7 @@ def verify_against_highs(study):
     return checks
 
 
+# Compare penalty and barrier schedules with the same model and reference objective.
 def sensitivity(study):
     rows = []
 
@@ -161,6 +174,7 @@ def sensitivity(study):
     return rows
 
 
+# Keep individual solver times and report their median across repeated studies.
 def timing_repeats(problem, repeats):
     times = {}
     for _ in range(repeats):
@@ -170,11 +184,13 @@ def timing_repeats(problem, repeats):
             for (key, method), values in times.items()]
 
 
+# Convert NumPy data to ordinary Python values for portable serialization.
 def _portable(value):
     if isinstance(value, np.ndarray):
         return _portable(value.tolist())
     if isinstance(value, np.generic):
         return _portable(value.item())
+    # Use null for unavailable diagnostics so JSON remains valid.
     if isinstance(value, float) and not math.isfinite(value):
         return None
     if isinstance(value, dict):
@@ -184,7 +200,10 @@ def _portable(value):
     return value
 
 
+# Save the inputs, evidence, numerical histories and plots for a reproducible study.
 def export_study(study, directory, *, additional=None):
+    # Load plotting lazily. Chart helpers consume the same study summary defined in this
+    # module.
     from .charts import available_figures
 
     root = Path(directory)
@@ -205,6 +224,8 @@ def export_study(study, directory, *, additional=None):
     for key, run in study.approximations.items():
         write_csv(root / f"{key}_stages.csv", _portable(stage_rows(run)))
         records = []
+        # Flatten inner iterations so each CSV row identifies its stage and includes
+        # evaluation counts.
         for stage in run.history:
             for iteration, row in enumerate(stage.inner.history):
                 stats = asdict(row)

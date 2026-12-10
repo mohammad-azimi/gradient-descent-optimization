@@ -1,7 +1,12 @@
+# Minimize a scalar objective along a search direction with Golden Section interval
+# reduction.
+
 from dataclasses import dataclass
 import math
 
 
+# Return the trial and the final bracket width so callers can distinguish success from a
+# budget limit.
 @dataclass(frozen=True)
 class LineResult:
     alpha: float
@@ -19,11 +24,15 @@ def golden_section(function, lower=0.0, upper=1.0, tolerance=1e-10, max_iteratio
         raise ValueError("The line tolerance must be positive and finite.")
     if max_iterations < 1:
         raise ValueError("The line iteration limit must be positive.")
+    # Choose interior points at the golden ratio so one point and its evaluation survive
+    # each contraction.
     ratio = (math.sqrt(5.0) - 1.0) / 2.0
     a, b = float(lower), float(upper)
     c, d = b-ratio*(b-a), a+ratio*(b-a)
     fc, fd = function(c), function(d)
     count = 0
+    # Compare the two interior values to discard the outer part of the interval on the
+    # larger-value side.
     while b-a > tolerance and count < max_iterations:
         if fc <= fd:
             b, d, fd = d, c, fc

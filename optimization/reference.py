@@ -1,3 +1,6 @@
+# Compute independent stationary references for error measurements in the unconstrained
+# experiments.
+
 import numpy as np
 from scipy.optimize import brentq, root
 from scipy.special import lambertw, wrightomega
@@ -5,7 +8,11 @@ from scipy.special import lambertw, wrightomega
 from .objectives import OBJECTIVES
 
 
+# Use the course solutions for the default objectives and verify them with a separate root
+# solver.
 def reference_solutions():
+    # Eliminate both coordinates in favor of t = exp(-x-y). Recover the coordinates from the
+    # scalar root.
     t = brentq(lambda z: np.log(z) + 0.75*z, 0.1, 1.0, xtol=5e-15)
     x1 = np.array([(1+t)/2, (t-2)/4])
     t_lambert = float((4.0/3.0)*lambertw(0.75).real)
@@ -43,6 +50,8 @@ def reference_for_objective(objective):
     """Solve the scalar stationarity equation when strong convexity can be verified."""
     if objective == OBJECTIVES.get(objective.key):
         return reference_solutions()[objective.key]
+    # Separate the diagonal quadratic curvature from the one-dimensional nonlinear term
+    # along the coefficient axis.
     diagonal = 2 * np.array([objective.a, objective.b], dtype=float)
     axis = np.array([objective.c, objective.d], dtype=float)
     linear = np.array([objective.k, objective.m], dtype=float)
@@ -53,14 +62,20 @@ def reference_for_objective(objective):
         curvature, phase = float(axis @ weighted_axis), float(axis @ center)
         if not np.isfinite(curvature) or not np.isfinite(phase):
             return None
+        # For cosine, curvature below one is the uniform positive-definiteness bound used to
+        # certify a global minimum.
         if objective.kind == "cos" and curvature >= 1.0:
             return None
         if curvature == 0:
             point = center
         elif objective.kind == "exp":
+            # Solve the exponential stationarity relation in log form to avoid forming a
+            # potentially large exponential.
             z = wrightomega(np.log(curvature) - phase)
             point = center + weighted_axis * (z / curvature)
         else:
+            # The scalar sine shift lies within plus or minus the curvature bound, which
+            # brackets the stationary root.
             shift = brentq(lambda q: q - curvature*np.sin(phase + q), -curvature, curvature,
                            xtol=1e-14)
             point = center + weighted_axis * np.sin(phase + shift)

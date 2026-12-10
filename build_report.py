@@ -1,3 +1,6 @@
+# Build the first-order or expanded unconstrained Word report from validated experiment
+# files.
+
 import argparse
 import csv
 import json
@@ -35,6 +38,7 @@ def number(value, digits=3):
     return f"{float(value):.{digits}e}"
 
 
+# Create a Word math text node so equations remain editable.
 def math_run(text):
     run = OxmlElement("m:r")
     node = OxmlElement("m:t")
@@ -43,6 +47,7 @@ def math_run(text):
     return run
 
 
+# Build an editable subscript from a base and its index.
 def math_subscript(base, subscript):
     node = OxmlElement("m:sSub")
     for tag, text in [("m:e", base), ("m:sub", subscript)]:
@@ -52,6 +57,7 @@ def math_subscript(base, subscript):
     return node
 
 
+# Create matrix rows and cells within Word's mathematical delimiters.
 def math_matrix(rows):
     delimiter = OxmlElement("m:d")
     properties = OxmlElement("m:dPr")
@@ -74,6 +80,8 @@ def math_matrix(rows):
     return delimiter
 
 
+# Share document styles, captions, table layout and formula insertion across the report
+# builders.
 class Report:
     def __init__(self, equations):
         self.doc = Document()
@@ -115,6 +123,8 @@ class Report:
             self.doc.add_page_break()
         return self.doc.add_heading(text, level)
 
+    # Use native Word matrices for the Hessian equations and rendered assets for the
+    # remaining formulas.
     def eq(self, name):
         p = self.doc.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -150,6 +160,7 @@ class Report:
         else:
             p.add_run().add_picture(str(self.equations/name)+".png", width=Inches(self.manifest[name]["width_inches"]))
 
+    # Keep figures with their captions and attach the caption as image alternative text.
     def figure(self, file, caption, width=6.7):
         p = self.doc.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -161,6 +172,7 @@ class Report:
         p = self.p(caption, "Caption")
         p.alignment = WD_ALIGN_PARAGRAPH.LEFT
 
+    # Use fixed column widths and repeat headers when a table continues on another page.
     def table(self, headers, rows, widths, font=9.5):
         table = self.doc.add_table(rows=1, cols=len(headers))
         table.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -211,6 +223,7 @@ class Report:
         return table
 
 
+# Select the requested report and allocate temporary assets for generating its equations.
 def main():
     parser = argparse.ArgumentParser(description="Generate the English report from saved results")
     parser.add_argument("--results", type=Path, default=ROOT/"results")
@@ -228,6 +241,8 @@ def main():
     print(f"Report written to {output}")
 
 
+# Check the original experiment inputs and compose the first-order report from saved
+# results.
 def build_baseline(result_dir, output, assets):
     metadata = json.loads((result_dir/"experiment.json").read_text(encoding="utf-8"))
     summary = metadata["summary"]
@@ -238,6 +253,7 @@ def build_baseline(result_dir, output, assets):
     if not validation["passed"]:
         raise ValueError("Run and pass validate.py before creating the report.")
     csv_summary = read_csv(result_dir/"summary.csv")
+    # Cross-check the JSON and CSV summaries before using their values in report tables.
     for row, saved in zip(summary, csv_summary):
         if row["function"] != saved["function"] or row["iterations"] != int(saved["iterations"]):
             raise ValueError("Summary files disagree. Rerun the full experiment command.")
@@ -273,6 +289,8 @@ def build_baseline(result_dir, output, assets):
     report.eq("hess2")
     report.p("The gradient determines the search direction. The Hessian is used only for mathematical analysis and independent checks. Neither descent method uses second derivatives.")
 
+    # Connect the Hessian bounds to the existence of a unique minimum and the gradient
+    # stopping rule.
     report.heading("2 Mathematical Background", page=True)
     report.heading("Convexity and existence of a minimum", 2)
     report.eq("bound1")
@@ -399,6 +417,8 @@ def build_baseline(result_dir, output, assets):
             report.p("The gradient norm need not decrease at every accepted step, although the objective decreases. The line minimization sequence has an approximately linear trend on the logarithmic residual plot near the solution. The sufficient decrease sequence reaches the selected stopping threshold earlier in this experiment.")
         report.p("The plots show all saved outer iterates. They do not count each trial inside a line search as a separate outer iteration. Computation cost must therefore also be compared using function and gradient evaluation counts.")
 
+    # Use the trace geometry to explain when nearly exact line minimization makes successive
+    # gradients orthogonal.
     report.heading("8 Orthogonality of Successive Directions", page=True)
     report.p("At an exact interior minimum of the one dimensional line problem, its derivative vanishes. Since each search direction equals the negative gradient, the following relation holds [2, slides 27 and 28].")
     report.eq("orthogonal")
@@ -409,6 +429,8 @@ def build_baseline(result_dir, output, assets):
     boundary_check = tests[4]
     report.p(f"The interval restriction is essential. A separate F2 run started at ({boundary['initial_x']:.8f}, {boundary['initial_y']:.8f}). Its first step was {boundary_check['first_alpha']:.12f} and its first successive-gradient cosine was {boundary_check['first_cosine']:.8f}. The line derivative at alpha equal to one was {boundary_check['derivative_at_alpha_one']:.3e}, so the unrestricted minimum lay beyond the lecture interval. On the open interval, this step approximates a boundary infimum. Orthogonality is not required there.")
 
+    # Report the effect of changing one iteration, initial-step or accuracy setting at a
+    # time.
     report.heading("9 Sensitivity Experiments", page=True)
     report.heading("Gradient tolerance", 2)
     report.p("We repeated each function and method for three stopping tolerances, keeping the other settings fixed. Every saved run reached its selected gradient threshold.")

@@ -1,3 +1,5 @@
+# Recompute numerical checks from saved traces and verify coverage of the comparison grid.
+
 import argparse
 from collections import Counter, defaultdict
 import json
@@ -21,6 +23,8 @@ def check(condition, label):
         raise AssertionError(label)
 
 
+# Replay accepted updates, line decisions, Hessian diagnostics and evaluation counts for one
+# case.
 def check_trace(row, trace, settings, reference):
     case = row["case"]
     method = METHODS[row["method"]]
@@ -69,6 +73,8 @@ def check_trace(row, trace, settings, reference):
             check(lower <= alpha <= upper, f"{case}: left the closed bracket")
             check(float(item["line_width"]) <= settings["line_tolerance"], f"{case}: line width")
 
+            # Use the directional derivative as an independent reference for the
+            # closed-bracket Golden Section result.
             def derivative(a):
                 return float(objective.gradient(previous + a * direction) @ direction)
 
@@ -86,6 +92,8 @@ def check_trace(row, trace, settings, reference):
             check(float(item["direction_matrix_min_eigenvalue"]) > 0, f"{case}: positive direction matrix")
             check(float(item["direction_matrix_rcond"]) > settings["matrix_rcond"], f"{case}: matrix condition")
             max_direction_residual = max(max_direction_residual, float(item["relative_direction_residual"]))
+        # Validate the secant equation and the fixed or adaptive parameter policy for every
+        # accepted matrix update.
         if item["update_status"]:
             updates[item["update_status"]] += 1
             if item["update_status"] == "accepted":
@@ -117,6 +125,8 @@ def check_trace(row, trace, settings, reference):
         if method.family != "gradient":
             check(sum(updates.values()) == iterations, f"{case}: each accepted step needs an update event")
             check(int(row["linear_solves"]) >= iterations, f"{case}: quasi-Newton solve count")
+    # Check the strict stopping threshold, the strong-convexity error bound and direct
+    # accounting of work.
     if converged:
         check(float(row["gradient_norm"]) < settings["tolerance"], f"{case}: strict stopping rule")
         mu = 2.0 if row["function"] == "f1" else 2.0 - math.sqrt(2.0)
@@ -127,6 +137,8 @@ def check_trace(row, trace, settings, reference):
     return max_line_alpha_error, max_direction_residual, max_secant_residual
 
 
+# Tie the exported summaries, timing samples and histories back to their experiment
+# configuration.
 def main():
     parser = argparse.ArgumentParser(description="Verify stored comparison runs and timings.")
     parser.add_argument("--results", type=Path, default=ROOT / "comparison_results")
@@ -141,6 +153,8 @@ def main():
     for key, reference in refs.items():
         check(np.allclose(meta["reference_solutions"][key]["point"], reference["point"], atol=1e-14, rtol=0),
               f"Independent reference mismatch for {key}")
+    # Use the recorded objectives, start indices and methods to derive the exact expected
+    # set of runs.
     expected = {(f, f"s{i}", m) for f in meta["functions"] for m in meta["methods"]
                 for i in range(1, len(meta["initial_points"]) + 1)}
     actual = {(r["function"], r["start_id"], r["method"]) for r in main_rows}
@@ -168,6 +182,7 @@ def main():
         check(len(samples) == int(row["repeats"]) == meta["benchmark_repeats"], f"{case}: count of timing samples")
         check(math.isclose(1000 * median(samples), float(row["median_ms"]), rel_tol=1e-13), f"{case}: median timing")
     check(maxima[1] < 1e-5, "Direction solve residual too large.")
+    # Compare inverse and direct Newton paths for matched initial points and step policies.
     rows_by_method = {(r["function"], r["start_id"], r["method"]): r for r in main_rows}
     pair_distances = []
     for (function, start, method), item in rows_by_method.items():

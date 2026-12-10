@@ -1,3 +1,6 @@
+# Run all constrained tasks from the command line with the course model or a supplied JSON
+# model.
+
 import argparse
 import json
 from pathlib import Path
@@ -9,6 +12,8 @@ from optimization.constrained.study import (
 )
 
 
+# Validate the input, run the study and export the numerical evidence with optional
+# sensitivity and timing runs.
 def main():
     parser = argparse.ArgumentParser(description="Run the three constrained optimization demonstrations.")
     parser.add_argument("--problem", type=Path, help="Read a linear program from a JSON file.")
@@ -23,6 +28,8 @@ def main():
     except (OSError, ValueError, TypeError) as error:
         parser.error(str(error))
     study = run_study(problem)
+    # Cross-check the enumerated references with an independent LP solver before reporting
+    # them.
     checks = verify_against_highs(study)
     extra = {"independent_reference": checks}
     if args.sensitivity:
@@ -39,6 +46,7 @@ def main():
     print(f"Independent HiGHS checks: {sum(item['match'] for item in checks)}/{len(checks)}")
     output = export_study(study, args.output, additional=extra)
     print(f"Saved results to {output}")
+    # Expose an independent-check mismatch as a nonzero process exit status for automation.
     return int(not all(item["match"] for item in checks))
 
 

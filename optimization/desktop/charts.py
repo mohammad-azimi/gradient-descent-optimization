@@ -1,3 +1,6 @@
+# Build interactive trajectory, convergence and work figures from recorded unconstrained
+# solver runs.
+
 import math
 
 import numpy as np
@@ -42,6 +45,8 @@ def _style_axes(ax, axis="both"):
     ax.set_axisbelow(True)
 
 
+# Keep each method's color stable and use line styles to distinguish step and adaptive
+# policies.
 def _line_style(run):
     spec = METHODS[run.result.method]
     dashes = ":" if run.adaptive else "--" if spec.step.startswith("golden") else "-"
@@ -53,6 +58,8 @@ def _paths(runs):
     return [np.array([row.point for row in run.result.history], dtype=float) for run in runs]
 
 
+# Keep the viewport centered on the useful part of the trajectories even when a run takes a
+# very distant step.
 def _limits(paths, runs, reference):
     start = paths[0][0]
     anchors = [start]
@@ -74,6 +81,7 @@ def _limits(paths, runs, reference):
                             (lower + upper) / 2 + 0.65 * span))
 
 
+# Use dense objective levels near a verified minimum and percentile levels otherwise.
 def _levels(z, objective, start, reference):
     finite = z[np.isfinite(z)]
     if finite.size == 0:
@@ -90,6 +98,8 @@ def _levels(z, objective, start, reference):
     return np.unique(np.linspace(low, high, 13)) if high > low else None
 
 
+# Overlay the accepted paths, starting point and verified minimizer on shared objective
+# contours.
 def trajectories(session, selected=None):
     runs = session.runs if selected is None else tuple(run for run in session.runs if run.id == selected)
     if not runs:
@@ -134,6 +144,8 @@ def trajectories(session, selected=None):
                 ax.annotate("", target, origin, zorder=5, arrowprops={
                     "arrowstyle": "->", "color": options["color"], "lw": 1.2,
                 })
+        # Clip the first departure arrow to the viewport so a diverging path remains
+        # interpretable.
         departures = np.flatnonzero(visible[:-1] & ~visible[1:] & np.all(np.isfinite(path[1:]), axis=1))
         if departures.size:
             origin, target = path[departures[0]:departures[0]+2]
@@ -162,6 +174,7 @@ def trajectories(session, selected=None):
     return fig
 
 
+# Compare objective, gradient, error or step length, and step size by iteration.
 def convergence(session):
     fig = _new_figure()
     axes = fig.subplots(2, 2).flatten()
@@ -178,11 +191,15 @@ def convergence(session):
             ax.set_xlabel("Iteration")
         ax.xaxis.set_major_locator(MaxNLocator(integer=True, nbins=8))
         ax.set_xlim(-0.2, max(1, last_k) + 0.2)
+        # Use a log axis for positive quantities that can shrink across many orders of
+        # magnitude.
         if log_scale:
             ax.set_yscale("log")
         for run in session.runs:
             xs = [item["iteration"] for item in run.trace]
             ys = np.array([item[metric] for item in run.trace], dtype=float)
+            # Keep gaps for missing measurements and values outside the domain of the chosen
+            # scale.
             representable = np.isfinite(ys)
             if log_scale:
                 representable &= ys > 0
@@ -209,6 +226,8 @@ def convergence(session):
     return fig
 
 
+# Compare a selected work measure and show whether each method reached its stopping
+# tolerance.
 def work(session, metric="Objective evaluations"):
     fig = _new_figure(height=4.6)
     ax = fig.subplots()

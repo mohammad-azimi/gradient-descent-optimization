@@ -1,3 +1,5 @@
+# Extend the English Word report with the constrained models, methods and measured results.
+
 import argparse
 import io
 import json
@@ -17,11 +19,15 @@ from optimization.constrained.study import METHOD_NAMES, PROBLEM_NAMES
 FIRST_SECTION = "13 Linear programming models"
 
 
+# Reuse the existing report formatting and replace the old constrained appendix on
+# regeneration.
 class ExtendedReport(Report):
     def __init__(self, base):
         self.doc = Document(base)
         body = self.doc._element.body
         for line in self.doc.paragraphs:
+            # Remove the previously generated appendix while preserving the original
+            # sections and page settings.
             if line.text == FIRST_SECTION:
                 for element in (line._p, *line._p.itersiblings()):
                     if element.tag != body.sectPr.tag:
@@ -32,6 +38,7 @@ class ExtendedReport(Report):
         heading = self.heading(text)
         heading.paragraph_format.page_break_before = True
 
+    # Insert editable Word math from text runs and structured equation elements.
     def formula(self, *parts):
         paragraph = self.p("")
         paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -41,6 +48,7 @@ class ExtendedReport(Report):
             equation.append(math_run(part) if isinstance(part, str) else part)
         paragraph._p.append(equation)
 
+    # Update the cover, running heading and abstract for the combined report.
     def update_front(self, abstract):
         title = next(paragraph for paragraph in self.doc.paragraphs if paragraph.style.name == "Title")
         title.runs[0].text = "Unconstrained and Constrained\nNumerical Optimization"
@@ -63,6 +71,7 @@ class ExtendedReport(Report):
         self.doc.core_properties.title = "Unified Framework for Unconstrained and Constrained Optimization"
 
 
+# Draw the per-basis decisions for the explanation of the extreme-point algorithm.
 def basis_flow():
     figure = Figure(figsize=(9, 1.65), facecolor="white")
     ax = figure.subplots()
@@ -92,6 +101,7 @@ def basis_flow():
     return target
 
 
+# Assemble the constrained sections using the saved study rather than rerunning the solvers.
 def build(base, results, output, screenshot):
     stats = json.loads((results / "study.json").read_text(encoding="utf-8"))
     data = stats["summary"]
@@ -134,6 +144,8 @@ def build(base, results, output, screenshot):
              "A nonpositive primal variable gives ≤ and a free primal variable gives an equality. "
              "The inequality and sign directions reverse for a minimization primal.")
 
+    # Connect the derivation to the basis decisions, reconstruction and saved reference
+    # results.
     report.section("14 Method of feasible extreme points")
     report.p("The canonical coefficient matrix has four independent rows and seven columns in the default primal. "
              "We enumerate all C(7, 4) = 35 four-column subsets. For dependent rows, a rank-revealing QR factorization "
@@ -167,6 +179,7 @@ def build(base, results, output, screenshot):
              "and an improving direction certify unboundedness within tolerance. The solver reports numerical failure "
              "when the rank or residual checks prevent a conclusion.")
 
+    # Explain the first auxiliary objective and the increasing exterior coefficient.
     report.section("15 Exterior penalty for the original primal and dual")
     report.p("Lecture 7 uses a sequence of unconstrained auxiliary problems with an increasing coefficient and "
              "a squared violation function [6]. In the calculations below, f₀ is −cᵀx for maximization and cᵀx "
@@ -188,6 +201,8 @@ def build(base, results, output, screenshot):
              f"and an equality residual of {final['primal']['equality_violation']:.2e}. The value can exceed "
              "the feasible reference because the final exterior approximation has a nonzero residual.")
 
+    # Explain the strict-feasibility requirement and the decreasing coefficient for the
+    # modified primal.
     report.section("16 Interior logarithmic barrier")
     report.p("Task 3 removes the equality for the barrier calculation. The three original inequalities remain, "
              "and the two nonnegative variables contribute additional barrier terms. The unrestricted variable "
@@ -209,6 +224,8 @@ def build(base, results, output, screenshot):
              f"{final['modified']['value']:.11f}. Every accepted inner iterate had strictly positive slack. "
              "The estimate mμ relies on accurate inner stationarity.")
 
+    # Compare the measured optima, objective errors and constraint residuals across the
+    # three tasks.
     report.section("17 Numerical results and verification")
     report.p("The basis enumeration gives x* = (0, 5, 7) and y* = (2.5, 0, 0, −0.5). Substitution into the "
              "general models gives both objective values equal to 29. The absolute duality gap and the "
@@ -295,6 +312,7 @@ def build(base, results, output, screenshot):
     report.doc.save(output)
 
 
+# Read the report and study locations from the command line.
 def main():
     parser = argparse.ArgumentParser(description="Extend the English Word report using the saved constrained run.")
     parser.add_argument("--base", type=Path, default=Path("report/Gradient_Descent_Group1_Report.docx"))

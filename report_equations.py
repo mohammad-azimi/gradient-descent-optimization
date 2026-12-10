@@ -1,3 +1,5 @@
+# Render the report's mathematical formulas as high-resolution images with a size manifest.
+
 import json
 from pathlib import Path
 
@@ -37,6 +39,7 @@ EQUATIONS = {
 }
 
 
+# Give each formula a stable asset name and record its display width for Word.
 def render_equations(destination, equations=EQUATIONS):
     destination = Path(destination)
     destination.mkdir(parents=True, exist_ok=True)
@@ -45,6 +48,7 @@ def render_equations(destination, equations=EQUATIONS):
         file = destination/f"{name}.png"
         math_to_image("$"+latex+"$", file, prop=FontProperties(size=12), dpi=350, color="black")
         with Image.open(file) as image:
+            # Convert the rendered pixel width to inches at the same DPI used during export.
             width = image.width/350.0
         manifest[name] = {"width_inches": min(width, 6.7)}
     (destination/"manifest.json").write_text(json.dumps(manifest, indent=2)+"\n", encoding="utf-8")

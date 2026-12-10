@@ -1,3 +1,5 @@
+# Render the Newton and quasi-Newton comparison figures from the recorded CLI experiments.
+
 from collections import defaultdict
 
 import matplotlib
@@ -25,6 +27,7 @@ PANELS = [
 ]
 
 
+# Choose a readable subset for the combined comparison while retaining selected small cases.
 def plotted_methods(rows):
     methods = {row["method"] for row in rows}
     return [
@@ -33,6 +36,7 @@ def plotted_methods(rows):
     ]
 
 
+# Use a color for each method family and a line style for its step policy.
 def style(row):
     spec = METHODS[row["method"]]
     golden = spec.step.startswith("golden")
@@ -55,6 +59,7 @@ def case_title(rows):
     return f"{first['function'].upper()} from ({first['initial_x']:g}, {first['initial_y']:g})"
 
 
+# Compare accepted paths on the same contours and mark steps that leave the viewport.
 def plot_trajectories(rows, traces, reference, output):
     rows = plotted_methods(rows)
     methods = {row["method"] for row in rows}
@@ -62,6 +67,7 @@ def plot_trajectories(rows, traces, reference, output):
     anchor = coords(traces[rows[0]["case"]])[0]
     radius = max(float(np.linalg.norm(anchor - ref)), 1.0)
     cloud = np.concatenate([coords(traces[row["case"]]) for row in rows] + [ref[None, :]])
+    # Keep failed runs with distant iterates from dominating the contour scale.
     normal_scale = np.linalg.norm(cloud - ref, axis=1) <= 1.7 * radius
     low, high = cloud[normal_scale].min(axis=0), cloud[normal_scale].max(axis=0)
     span = max(float(np.max(high - low)), 1.0)
@@ -132,10 +138,13 @@ def plot_trajectories(rows, traces, reference, output):
     save(fig, output)
 
 
+# Plot gap, gradient, reference error and step size with roundoff-aware filtering.
 def plot_convergence(rows, traces, reference, tolerance, output):
     rows = plotted_methods(rows)
     fig, axes = plt.subplots(2, 2, figsize=(10.2, 6.85), constrained_layout=True)
     fig.suptitle(f"Convergence for {case_title(rows)}", fontsize=15, fontweight="bold")
+    # Suppress differences at roundoff scale so they do not imply reliable additional
+    # convergence.
     gap_floor = 64 * np.finfo(float).eps * max(1.0, abs(reference["value"]))
     metrics = ("objective_gap", "gradient_norm", "point_error", "alpha")
     titles = ("Objective gap $f(x_k)-f^*$", "Gradient norm", "Distance to the reference minimizer", "Step size")
@@ -168,6 +177,7 @@ def plot_convergence(rows, traces, reference, tolerance, output):
     save(fig, output)
 
 
+# Compare median work among converged cases and show the number of successes.
 def plot_costs(rows, output):
     groups = {method: [row for row in rows if row["method"] == method] for method in METHODS}
     groups = {method: group for method, group in groups.items() if group}
@@ -202,6 +212,7 @@ def plot_costs(rows, output):
     save(fig, output)
 
 
+# Compare BFGS and both Broyden policies at matched starts and step strategies.
 def plot_quasi_comparison(main, adaptive, output):
     groups = defaultdict(dict)
     for row in main + adaptive:
@@ -237,6 +248,8 @@ def plot_quasi_comparison(main, adaptive, output):
     save(fig, output)
 
 
+# Compare the true objective and its quadratic approximation along the first Newton
+# direction.
 def plot_newton_model(output):
     objective = OBJECTIVES["f1"]
     point = np.array([0.0, 0.0])
@@ -256,6 +269,8 @@ def plot_newton_model(output):
     save(fig, output)
 
 
+# Group runs by objective and start before exporting the corresponding figures and aggregate
+# charts.
 def make_plots(main, adaptive, traces, references, tolerance, destination):
     destination.mkdir(parents=True, exist_ok=True)
     groups = defaultdict(list)

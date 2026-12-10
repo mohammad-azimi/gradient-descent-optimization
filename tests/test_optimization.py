@@ -1,3 +1,5 @@
+# Verify derivatives, step selection and solver outcomes for the unconstrained experiments.
+
 from dataclasses import replace
 import csv
 from pathlib import Path
@@ -16,6 +18,7 @@ from optimization.reference import reference_solutions
 ROOT = Path(__file__).resolve().parents[1]
 
 
+# Provide an adjustable positive diagonal Hessian with a simple analytical minimizer.
 class Quadratic:
     key = "quadratic"
 
@@ -36,6 +39,7 @@ class Quadratic:
         return self.matrix
 
 
+# Verify the analytical derivatives, curvature bounds and scalar-search behavior.
 class DerivativeAndLineTests(unittest.TestCase):
     def test_derivatives_and_uniform_hessian_bounds(self):
         for key, objective in OBJECTIVES.items():
@@ -73,6 +77,7 @@ class DerivativeAndLineTests(unittest.TestCase):
         open_line = golden_section(lambda a: (a - 2.0) ** 2)
         self.assertLess(open_line.alpha, 1.0)
 
+    # Change the line-search budget separately from the outer iteration budget.
     def test_line_and_outer_limits_are_independent(self):
         objective = Quadratic([2, 3])
         settings = OptimizationSettings(initial_point=(1, 1), max_line_iterations=1, max_iterations=1)
@@ -83,6 +88,7 @@ class DerivativeAndLineTests(unittest.TestCase):
         self.assertEqual((result.status, result.iterations), ("converged", 1))
 
 
+# Check direction accuracy, stopping rules, work counts and invalid numerical states.
 class NewtonTests(unittest.TestCase):
     def test_equivalent_directions_and_independent_residual(self):
         for objective in OBJECTIVES.values():
@@ -94,6 +100,8 @@ class NewtonTests(unittest.TestCase):
                 assert_allclose(h @ inv, -g, rtol=1e-13, atol=1e-14)
                 assert_allclose(h @ solve, -g, rtol=1e-13, atol=1e-14)
 
+    # Exercise Newton away from the GUI's two-dimensional objectives and verify recorded
+    # calls.
     def test_quadratic_in_three_dimensions_and_actual_call_counters(self):
         settings = OptimizationSettings(initial_point=(1, 2, -1))
         for method in METHODS:
@@ -141,7 +149,9 @@ class NewtonTests(unittest.TestCase):
                          ("converged", 0, 0))
 
 
+# Test secant updates, curvature safeguards and objectives that supply no Hessian.
 class QuasiNewtonTests(unittest.TestCase):
+    # Use the BFGS and DFP endpoints to verify the restricted Broyden formula.
     def test_update_preserves_secant_and_spd_and_has_correct_dfp_endpoint(self):
         matrix = np.array([[3.0, 1.0, 0.0], [1.0, 2.0, 0.2], [0.0, 0.2, 1.0]])
         step = np.array([0.4, -0.5, 0.8])
@@ -220,6 +230,8 @@ class QuasiNewtonTests(unittest.TestCase):
         assert_allclose(result.history[-1].point, goal, atol=1e-6)
 
 
+# Protect the assignment results across methods, starts and the published first-order
+# values.
 class ExperimentTests(unittest.TestCase):
     def test_both_objectives_and_all_starting_points(self):
         references = reference_solutions()

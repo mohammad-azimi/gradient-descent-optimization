@@ -1,3 +1,5 @@
+# Use a common result format for gradient descent, Newton, BFGS and restricted Broyden.
+
 from dataclasses import dataclass, replace
 import math
 from time import perf_counter
@@ -10,6 +12,8 @@ from .quasi_newton import broyden_update
 from .solvers import Oracle, Settings, solve
 
 
+# Define the method family, direction computation and step policy used by the desktop and
+# CLI.
 @dataclass(frozen=True)
 class Method:
     label: str
@@ -33,6 +37,7 @@ METHODS = {
 }
 
 
+# Extend first-order settings with closed-bracket and Hessian safeguards.
 @dataclass(frozen=True)
 class OptimizationSettings(Settings):
     line_lower: float = 1e-8
@@ -53,6 +58,7 @@ class OptimizationSettings(Settings):
             raise ValueError("broyden_phi must be in [0, 1].")
 
 
+# Track function and matrix work so comparisons go beyond iteration totals.
 @dataclass
 class Counts:
     function_evaluations: int = 0
@@ -66,6 +72,7 @@ class Counts:
     nonfinite_line_trials: int = 0
 
 
+# Capture the point and the diagnostics that explain how the solver arrived there.
 @dataclass(frozen=True)
 class Iteration:
     point: tuple
@@ -91,6 +98,7 @@ class Iteration:
     secant_residual: float | None = None
 
 
+# Return solver status together with every accepted point and the final work counts.
 @dataclass(frozen=True)
 class OptimizationResult:
     objective: str
@@ -107,6 +115,7 @@ class OptimizationResult:
         return len(self.history) - 1
 
 
+# Adapt the original solver's history to the result type shared by the newer methods.
 def _first_order(objective, method, settings):
     result = solve(objective, method, settings)
     history = []
@@ -131,6 +140,7 @@ def _first_order(objective, method, settings):
                               result.elapsed_seconds, tuple(history), history[-1].counts)
 
 
+# Stop on invalid numerical states before they enter the accepted trace.
 def _check_state(point, value, gradient):
     if not np.all(np.isfinite(point)):
         raise OptimizationFailure("numerical_failure", "The trial point is non-finite.")
@@ -142,6 +152,7 @@ def _check_state(point, value, gradient):
         raise OptimizationFailure("nonfinite_gradient", "The gradient or its norm is non-finite.")
 
 
+# Pick a step by closed-interval Golden Section or safeguarded Armijo backtracking.
 def _line_step(oracle, point, value, gradient, direction, settings, counts, safeguarded):
     def evaluate(alpha):
         try:
@@ -153,11 +164,15 @@ def _line_step(oracle, point, value, gradient, direction, settings, counts, safe
             return math.inf
         return change
 
+    # Allow the objective to cap the trial step. The logarithmic barrier supplies a cap
+    # before the first boundary.
     if safeguarded:
         alpha = settings.line_upper
         limit = getattr(oracle.objective, "maximum_step", None)
         if limit is not None:
             alpha = min(alpha, limit(point, direction))
+        # Use the directional derivative at the current point in the Armijo
+        # sufficient-decrease inequality.
         slope = float(gradient @ direction)
         for reductions in range(settings.max_backtracks + 1):
             change = evaluate(alpha)
@@ -179,17 +194,22 @@ def _line_step(oracle, point, value, gradient, direction, settings, counts, safe
     return line.alpha, line.value, locations.get(line.alpha, "interior"), line.iterations, line.width
 
 
+# Reuse the Newton iteration structure with an exact or an iteratively updated Hessian.
 def _second_order(objective, method, settings, safeguarded):
     spec = METHODS[method]
     counts = Counts()
     oracle = Oracle(objective)
     x = np.array(settings.initial_point, dtype=float)
     quasi = spec.family in ("bfgs", "broyden")
+    # A quasi-Newton run starts with an identity approximation. An exact Newton run
+    # evaluates the Hessian at each step.
     matrix = np.eye(x.size) if quasi else None
     info = MatrixInfo(1.0, 1.0) if quasi else None
     history = []
     start = perf_counter()
 
+    # Copy the work totals into the current history row so later evaluations cannot change
+    # earlier counts.
     def snapshot():
         return replace(counts, function_evaluations=oracle.function_evaluations,
                        gradient_evaluations=oracle.gradient_evaluations)
@@ -214,6 +234,8 @@ def _second_order(objective, method, settings, safeguarded):
     try:
         _check_state(x, value, gradient)
         for iteration in range(settings.max_iterations + 1):
+            # The outer iteration stops on stationarity. Line-search accuracy is a separate
+            # setting.
             if history[-1].gradient_norm < settings.tolerance:
                 status, detail = "converged", ""
                 break
@@ -237,6 +259,8 @@ def _second_order(objective, method, settings, safeguarded):
             slope = float(gradient @ direction)
             if not (np.all(np.isfinite(direction)) and math.isfinite(slope) and slope < 0.0):
                 raise OptimizationFailure("invalid_search_direction", "The direction is not finite and strictly descending.")
+            # Measure the relative residual of the direction equation before choosing the
+            # step length.
             residual = float(np.linalg.norm(matrix @ direction + gradient) / history[-1].gradient_norm)
             used_info = info
             if spec.step == "unit" and not safeguarded:
@@ -261,11 +285,15 @@ def _second_order(objective, method, settings, safeguarded):
                                         curvature_tolerance=settings.curvature_tolerance,
                                         matrix_rcond=settings.matrix_rcond)
                 counts.matrix_checks += update.matrix_checked
+                # Keep the last usable Hessian approximation if the secant update fails a
+                # numerical safeguard.
                 if update.matrix is None:
                     counts.skipped_updates += 1
                 else:
                     counts.quasi_newton_updates += 1
                     matrix, info = update.matrix, update.info
+            # Record only accepted points and keep the diagnostics of the matrix used to
+            # compute that step.
             history.append(Iteration(
                 tuple(next_point), next_value, tuple(next_gradient),
                 float(np.linalg.norm(next_gradient)), snapshot(), alpha,

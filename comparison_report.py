@@ -1,3 +1,5 @@
+# Compose the expanded Word report for the first-order, Newton and quasi-Newton experiments.
+
 from collections import Counter
 import json
 from pathlib import Path
@@ -36,17 +38,25 @@ def new_page(report, heading):
     report.heading(heading).paragraph_format.page_break_before = True
 
 
+# Explain the algorithms and turn the verified comparison grid into tables, figures and
+# discussion.
 def report_body(report, baseline, results, data, main, adaptive, validation):
     refs = data["reference_solutions"]
     settings = data["settings"]
     figures = results / "figures"
+    # Index the assigned problem, start and method so report tables use the same cases
+    # across columns.
     recorded = {(r["function"], r["start_id"], r["method"]): r for r in main}
     status = Counter(r["status"] for r in main)
+    # Evaluate the effect of the adaptive parameter only on matched runs that both
+    # converged.
     pairs = read_csv(results / "adaptive_comparison.csv")
     wins = sum(p["adaptive_status"] == p["constant_status"] == "converged"
                and int(p["adaptive_iterations"]) < int(p["constant_iterations"]) for p in pairs)
     losses = sum(p["adaptive_status"] == p["constant_status"] == "converged"
                  and int(p["adaptive_iterations"]) > int(p["constant_iterations"]) for p in pairs)
+    # Build the median cost tables from converged runs and keep their success counts
+    # visible.
     times = {
         method: [r for r in main if r["method"] == method and r["status"] == "converged"]
         for method in METHODS
@@ -445,6 +455,7 @@ def report_body(report, baseline, results, data, main, adaptive, validation):
     )
 
 
+# Reproduce the live demonstration from the same preset used by the desktop application.
 def report_desktop_demo(report):
     session = execute(exponential_c_zero_demo())
     x, y = session.reference["point"]
@@ -478,6 +489,7 @@ def report_desktop_demo(report):
     )
 
 
+# Require the complete validated assignment grid before formatting the report.
 def build_comparison(report_type, baseline, results, output):
     data = load_json(results / "experiment.json")
     validation = load_json(results / "validation.json")
@@ -487,6 +499,7 @@ def build_comparison(report_type, baseline, results, output):
             or validation["cases_checked"] != 72
             or data["initial_points"] != [[0, 0], [0, 10], [10, 0]]):
         raise ValueError("Build the report from a validated complete comparison at the three assigned starting points.")
+    # Render equation assets temporarily and embed them in the finished Word document.
     with TemporaryDirectory() as directory:
         assets = Path(directory)
         report = report_type(assets)

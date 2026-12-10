@@ -1,3 +1,6 @@
+# Check the LP representations, basis enumeration, penalty stages and complete study
+# exports.
+
 from dataclasses import replace
 from itertools import combinations
 import json
@@ -22,12 +25,14 @@ def model(c, A, b, relations, signs, sense="max"):
                          tuple(f"x{i+1}" for i in range(len(c))))
 
 
+# Estimate derivatives by centered differences independently of the analytical formulas.
 def difference(function, point):
     step = 1e-5
     return np.stack([(function(point + step * axis) - function(point - step * axis)) / (2 * step)
                      for axis in np.eye(point.size)], axis=-1)
 
 
+# Check equivalent substitutions, primal-dual sign rules and input validation.
 class TransformationTests(unittest.TestCase):
     def test_default_forms(self):
         problem = default_problem()
@@ -80,7 +85,10 @@ class TransformationTests(unittest.TestCase):
             model0.c[0] = 100
 
 
+# Exercise basis counts, feasibility, original vertices and exceptional LP outcomes.
 class ExtremeTests(unittest.TestCase):
+    # Use the hand-checkable course case to distinguish bases, unique canonical points and
+    # original vertices.
     def test_all_bases_and_original_vertices(self):
         problem = default_problem()
         result = solve_extreme_points(problem)
@@ -121,6 +129,8 @@ class ExtremeTests(unittest.TestCase):
         self.assertEqual(result.value, -5)
         self.assertEqual(solve_extreme_points(dual_of(case)).value, -5)
 
+    # Distinguish a dependent equality that agrees with the model from a contradictory
+    # right-hand side.
     def test_redundant_and_inconsistent_equalities(self):
         case = model([1, 2], [[1, 1], [2, 2]], [1, 2], ("=", "="), ("nonnegative",) * 2)
         result = solve_extreme_points(case)
@@ -135,6 +145,8 @@ class ExtremeTests(unittest.TestCase):
         self.assertEqual(result.status, "infeasible")
         self.assertIsNone(result.best_point)
 
+    # Verify that a recession direction only certifies unboundedness when it improves the
+    # objective.
     def test_unbounded_objective_and_unbounded_region_with_finite_optimum(self):
         case = model([1], [[1]], [2], (">=",), ("nonnegative",))
         result = solve_extreme_points(case)
@@ -150,6 +162,7 @@ class ExtremeTests(unittest.TestCase):
         case = model([1, 1e-10], [[1, 0]], [1], ("<=",), ("nonnegative", "nonnegative"))
         self.assertEqual(solve_extreme_points(case).status, "unbounded")
 
+    # Test both tied vertices and a zero-cost ray as evidence of multiple optima.
     def test_multiple_optima_bounded_face_and_flat_ray(self):
         case = model([1, 0], [[1, 0], [0, 1]], [1, 2], ("<=", "<="), ("nonnegative",) * 2)
         result = solve_extreme_points(case)
@@ -161,6 +174,7 @@ class ExtremeTests(unittest.TestCase):
         self.assertTrue(result.multiple_optima)
         self.assertTrue(result.flat_rays)
 
+    # Expect a numerical failure status when rank depends on the selected tolerance.
     def test_numerically_ambiguous_basis_reports_uncertainty(self):
         case = model([1, 1], [[1, 1], [1, 1 + 1e-12]], [2, 2 + 1e-12], ("=", "="),
                      ("nonnegative", "nonnegative"))
@@ -172,6 +186,8 @@ class ExtremeTests(unittest.TestCase):
         self.assertEqual(solve_extreme_points(default_problem(), max_bases=3).status, "basis_limit")
 
 
+# Check analytical derivatives and the stopping and feasibility behavior of both outer
+# methods.
 class PenaltyTests(unittest.TestCase):
     def test_exterior_term_and_gradient(self):
         objective = ExteriorObjective(default_problem(), 3)
@@ -185,6 +201,8 @@ class PenaltyTests(unittest.TestCase):
         self.assertAlmostEqual(objective.change(x, dx, objective.gradient(x)),
                                objective.value(x + dx) - objective.value(x))
 
+    # Verify accuracy on the original primal and dual and confirm that each stage reuses the
+    # previous point.
     def test_exterior_default_solves_both_models(self):
         primal = default_problem()
         for case in (primal, dual_of(primal)):
@@ -200,6 +218,7 @@ class PenaltyTests(unittest.TestCase):
                     self.assertEqual(following.coefficient, previous.coefficient * EXTERIOR_DEFAULT.factor)
                     self.assertEqual(previous.point, following.inner.settings.initial_point)
 
+    # Force a small inner budget and check that the outer solver reports the failure.
     def test_failed_inner_solver_does_not_converge(self):
         result = solve_exterior(default_problem(), replace(EXTERIOR_DEFAULT, max_inner=1))
         self.assertEqual(result.status, "inner_failed")
@@ -218,6 +237,8 @@ class PenaltyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "inequality-only"):
             solve_barrier(default_problem())
 
+    # Confirm a feasible Phase I start and positive slack throughout the accepted inner
+    # histories.
     def test_barrier_phase_one_and_strict_accepted_points(self):
         case = default_problem().without_equalities()
         start = strict_feasible_start(case)
@@ -243,6 +264,8 @@ class PenaltyTests(unittest.TestCase):
         self.assertEqual(solve_barrier(flat).status, "barrier_unbounded")
 
 
+# Check that editing inputs updates the study and that saved outputs include the supporting
+# evidence.
 class IntegrationTests(unittest.TestCase):
     def test_changed_input_regenerates_forms_and_solution(self):
         changed = replace(default_problem(), c=[3, 2, 1], b=[14, 11, 9, 3])

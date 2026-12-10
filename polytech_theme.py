@@ -1,3 +1,5 @@
+# Apply the supplied Polytech cover, header and typography to generated Word reports.
+
 import argparse
 from copy import deepcopy
 import json
@@ -19,6 +21,8 @@ VML = "urn:schemas-microsoft-com:vml"
 MARKER = "polytech-gradient-descent-theme-v1"
 
 
+# Set explicit font attributes so inherited Word theme settings preserve the intended
+# typeface.
 def set_font(run, size=None, bold=None, color="000000"):
     run.font.name = "Arial"
     run.font.color.rgb = RGBColor.from_string(color)
@@ -35,6 +39,7 @@ def set_font(run, size=None, bold=None, color="000000"):
         run.bold = bold
 
 
+# Convert a pixel crop into the percentages stored in the OOXML image crop element.
 def crop_picture(shape, roi, source_size):
     x0, y0, x1, y1 = roi
     width, height = source_size
@@ -50,11 +55,14 @@ def crop_picture(shape, roi, source_size):
     fill.insert(list(fill).index(stretch) if stretch is not None else 1, crop)
 
 
+# Position supplied artwork relative to the page while preserving its image relationship.
 def anchored_picture(paragraph, file, x, y, width, height, roi=None, source_size=None, picture_id=50000):
     shape = paragraph.add_run().add_picture(str(file), width=Inches(width), height=Inches(height))
     if roi is not None:
         crop_picture(shape, roi, source_size)
     inline = shape._inline
+    # Convert an inline picture to a page anchor so large cover images can overlap
+    # intentionally.
     anchor = OxmlElement("wp:anchor")
     for key, value in {"distT": "0", "distB": "0", "distL": "0", "distR": "0",
                        "simplePos": "0", "relativeHeight": str(250000000+picture_id),
@@ -89,6 +97,7 @@ def anchored_picture(paragraph, file, x, y, width, height, roi=None, source_size
     inline.getparent().replace(inline, anchor)
 
 
+# Place editable title text over the relevant section of the template artwork.
 def text_box(paragraph, lines, x, y, width, height, font_size, shape_id):
     text_height = font_size*1.1*len(lines)/72.0
     y += max(0.0, (height-text_height)/2.0)
@@ -141,12 +150,14 @@ def text_box(paragraph, lines, x, y, width, height, font_size, shape_id):
     paragraph.add_run()._r.append(pict)
 
 
+# Reset a header or footer to an empty paragraph before placing template content.
 def clear_story(story):
     for node in list(story._element):
         story._element.remove(node)
     story._element.append(OxmlElement("w:p"))
 
 
+# Apply the university layout consistently to paragraphs, headings and tables.
 def apply_styles(doc):
     for node in doc.styles.element.xpath(".//w:pBdr"):
         node.getparent().remove(node)
@@ -203,6 +214,7 @@ def apply_styles(doc):
                         set_font(run, size=9, bold=i == 0)
 
 
+# Build the cover elements so they can be inserted before the original report body.
 def add_cover(doc, data, assets):
     prefix = []
 
@@ -255,6 +267,7 @@ def add_cover(doc, data, assets):
     return prefix
 
 
+# Set distinct cover and body headers and footers in the shared template.
 def configure_sections(doc, data, assets):
     cover, body = doc.sections[0], doc.sections[1]
     for section in [cover, body]:
@@ -308,6 +321,8 @@ def configure_sections(doc, data, assets):
     footer._p.append(field)
 
 
+# Restyle the report and verify that the section text and numerical tables survive
+# formatting.
 def restyle_report(source, output=None, assets=ASSETS, *, cover_overrides=None, separate_abstract=True):
     source = Path(source)
     output = source if output is None else Path(output)
@@ -316,6 +331,7 @@ def restyle_report(source, output=None, assets=ASSETS, *, cover_overrides=None, 
     if cover_overrides:
         data.update(cover_overrides)
     doc = Document(source)
+    # Recognize an already themed document to avoid duplicating its cover and sections.
     if MARKER in (doc.core_properties.keywords or ""):
         if source != output:
             doc.save(output)
@@ -344,6 +360,8 @@ def restyle_report(source, output=None, assets=ASSETS, *, cover_overrides=None, 
                 abstract.append(p.text)
     if not abstract:
         raise ValueError("Could not locate the report objective paragraphs.")
+    # Snapshot the table cells and body text before removing or replacing any cover
+    # elements.
     original_tables = [[c.text for row in table.rows for c in row.cells] for table in doc.tables]
     original_body_text = ["".join(node.xpath(".//w:t/text()")) for node in elements[first:]
                           if node.tag == qn("w:p")]
@@ -364,6 +382,8 @@ def restyle_report(source, output=None, assets=ASSETS, *, cover_overrides=None, 
         prefix.append(p._p)
     for node in prefix:
         node.getparent().remove(node)
+    # Move the new cover, section break and abstract in front of the existing body in their
+    # final order.
     for i, node in enumerate(prefix):
         body.insert(i, node)
     configure_sections(doc, data, assets)

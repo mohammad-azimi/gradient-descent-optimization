@@ -1,3 +1,6 @@
+# Implement the original steepest-descent experiments and count the work done by each line
+# search.
+
 from dataclasses import asdict, dataclass
 from time import perf_counter
 import math
@@ -13,6 +16,8 @@ METHOD_NAMES = {
 }
 
 
+# Separate the gradient stopping tolerance from the tolerances and limits of the scalar
+# search.
 @dataclass(frozen=True)
 class Settings:
     initial_point: tuple = (2.0, 2.0)
@@ -43,6 +48,7 @@ class Settings:
                 raise ValueError(f"{key} must be a positive integer.")
 
 
+# Count objective values, objective increments and gradients where the solver requests them.
 class Oracle:
     def __init__(self, objective):
         self.objective = objective
@@ -57,6 +63,7 @@ class Oracle:
         self.gradient_evaluations += 1
         return self.objective.gradient(point)
 
+    # Use a stable increment when the objective provides one and count every trial once.
     def change(self, point, displacement, gradient, current_value=None):
         self.function_evaluations += 1
         increment = getattr(self.objective, "change", None)
@@ -65,6 +72,7 @@ class Oracle:
         return self.objective.value(point + displacement) - current_value
 
 
+# Preserve the accepted history and a compact summary for the original experiment exports.
 @dataclass
 class Result:
     objective: str
@@ -99,6 +107,7 @@ class Result:
         }
 
 
+# Use a steepest-descent direction with step division or bounded Golden Section search.
 def solve(objective, method, settings=None):
     settings = Settings() if settings is None else settings
     settings.validate()
@@ -121,6 +130,8 @@ def solve(objective, method, settings=None):
     change = 0.0
     step_norm = 0.0
 
+    # Record accepted iterates and the angle and directional derivative inherited from the
+    # preceding step.
     def record(k):
         norm = float(np.linalg.norm(gradient))
         if previous_gradient is None:
@@ -150,6 +161,7 @@ def solve(objective, method, settings=None):
             "gradient_evaluations": oracle.gradient_evaluations,
         })
 
+    # Include the starting point so traces and iteration counts use a common origin.
     record(0)
     for k in range(settings.max_iterations):
         if not (math.isfinite(value) and np.all(np.isfinite(gradient))):
@@ -163,6 +175,8 @@ def solve(objective, method, settings=None):
         if not math.isfinite(squared_norm):
             status = "nonfinite_state"
             break
+        # Implement the sufficient-decrease test for the negative gradient. Each failed
+        # trial shortens the step.
         if method == "division":
             alpha = settings.initial_step
             backtracks = 0
@@ -180,6 +194,8 @@ def solve(objective, method, settings=None):
             if status == "backtracking_limit":
                 break
         else:
+            # Search for a minimum of the objective increment along the direction. The
+            # legacy experiment uses the interior of (0, 1).
             line = golden_section(
                 lambda a: oracle.change(x, a*direction, gradient, value),
                 0.0, 1.0, settings.line_tolerance, settings.max_line_iterations,
@@ -200,6 +216,8 @@ def solve(objective, method, settings=None):
         previous_gradient = gradient.copy()
         step_norm = float(np.linalg.norm(next_x-x))
         x = next_x
+        # Accumulate the stable step increment and use a direct objective evaluation to
+        # verify the final trace value.
         value = float(value + change)
         gradient = np.asarray(oracle.gradient(x), dtype=float)
         if gradient.shape != x.shape:

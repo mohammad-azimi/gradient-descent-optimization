@@ -1,3 +1,5 @@
+# Centralize the colors, typography and themed widget states used by both desktop windows.
+
 import tkinter.font as tkfont
 from tkinter import ttk
 
@@ -18,6 +20,8 @@ SUCCESS = "#046850"
 WARNING = "#92431C"
 
 
+# Choose an installed font and apply the same typography and interaction styles across
+# platforms.
 def install(root):
     families = {name.casefold(): name for name in tkfont.families(root)}
     default_family = tkfont.nametofont("TkDefaultFont", root).actual("family")
@@ -42,6 +46,7 @@ def install(root):
     style.configure("Header.TFrame", background=HEADER)
     style.configure("Footer.TFrame", background="#E8F0F7")
 
+    # Set label variants for normal content, section headings and text on dark panels.
     style.configure("TLabel", background=BASE, foreground=INK)
     style.configure("Muted.TLabel", background=BASE, foreground=MUTED, font=(family, 9))
     style.configure("PageTitle.TLabel", background=BASE, foreground=INK, font=(family, 15, "bold"))
@@ -57,6 +62,7 @@ def install(root):
     style.configure("BrandNote.TLabel", background=HEADER, foreground="#A9BED5", font=(family, 9))
     style.configure("Footer.TLabel", background="#E8F0F7", foreground=INK, font=(family, 9))
 
+    # Give active and disabled actions distinct appearances throughout the interface.
     style.configure("TButton", padding=(10, 6), relief="flat", borderwidth=1,
                     bordercolor=BORDER, background=PAPER, foreground=INK)
     style.map("TButton", background=[("active", "#E7F0F8")], foreground=[("disabled", "#8493A3")])
@@ -85,6 +91,7 @@ def install(root):
                     bordercolor=BORDER)
     style.map("TNotebook.Tab", background=[("selected", PAPER), ("active", "#F4F9FC")],
               foreground=[("selected", TEAL)])
+    # Apply the same row, header and selection treatment to numeric comparison tables.
     style.configure("Treeview", background=PAPER, fieldbackground=PAPER, foreground=INK,
                     rowheight=28, bordercolor=BORDER, borderwidth=1, font=(family, 9))
     style.configure("Treeview.Heading", background="#E9F0F7", foreground=INK, font=(family, 9, "bold"),

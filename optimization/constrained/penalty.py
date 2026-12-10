@@ -1,3 +1,5 @@
+# Build auxiliary objectives for the exterior penalty and logarithmic barrier methods.
+
 from dataclasses import dataclass
 import math
 from time import perf_counter
@@ -12,6 +14,7 @@ from .model import LinearProgram, matrix_rank, violations
 OUTER_METHODS = {"BFGS": "bfgs_golden", "Broyden": "broyden_golden", "Newton": "newton_solve_golden"}
 
 
+# Keep the outer schedule, inner solver limits and line-search parameters together.
 @dataclass(frozen=True)
 class PenaltySettings:
     coefficient: float = 1.0
@@ -31,6 +34,8 @@ class PenaltySettings:
             value = getattr(self, name)
             if not (math.isfinite(value) and value > 0):
                 raise ValueError(f"{name} must be finite and positive.")
+        # A shrinking barrier approaches the constrained optimum from the interior. An
+        # increasing exterior coefficient makes violations more expensive.
         valid_factor = 0 < self.factor < 1 if barrier else self.factor > 1
         if not (math.isfinite(self.factor) and valid_factor):
             raise ValueError("Use a reduction factor in (0, 1)." if barrier else "Use a growth factor greater than 1.")
@@ -48,6 +53,7 @@ EXTERIOR_DEFAULT = PenaltySettings()
 BARRIER_DEFAULT = PenaltySettings(factor=0.1)
 
 
+# Record an outer stage with the objective, feasibility and complete inner history.
 @dataclass(frozen=True)
 class PenaltyStage:
     iteration: int
@@ -67,6 +73,7 @@ class PenaltyStage:
     status: str
 
 
+# Keep the last available approximation even if a stage ends before convergence.
 @dataclass(frozen=True)
 class PenaltyResult:
     status: str
@@ -81,6 +88,7 @@ class PenaltyResult:
         return self.history[-1] if self.history else None
 
 
+# Use the signed linear objective plus R times the squared violation penalty.
 class ExteriorObjective:
     key = "exterior_quadratic"
 
@@ -89,6 +97,7 @@ class ExteriorObjective:
         self.c = problem.objective_for_minimization
         self.coefficient = coefficient
 
+    # Penalize positive inequality excess and either sign of an equality error.
     def residuals(self, x):
         return np.maximum(self.G @ x - self.h, 0), self.E @ x - self.f
 
@@ -99,10 +108,12 @@ class ExteriorObjective:
     def value(self, x):
         return float(self.c @ x + self.coefficient * self.term(x))
 
+    # Apply the chain rule to the two squared residual vectors.
     def gradient(self, x):
         inequality, equality = self.residuals(x)
         return self.c + 2 * self.coefficient * (self.G.T @ inequality + self.E.T @ equality)
 
+    # Evaluate a trial increment by factoring differences of squares to reduce cancellation.
     def change(self, x, displacement, gradient):
         g = self.G @ x - self.h
         h = self.E @ x - self.f
@@ -112,11 +123,13 @@ class ExteriorObjective:
         relative = (new + old) @ difference + (2 * h + delta_h) @ delta_h
         return float(self.c @ displacement + self.coefficient * relative)
 
+    # Estimate conditioning from equality rows and currently violated inequalities.
     def condition(self, x):
         active = self.G[self.G @ x - self.h > 0]
         return _condition(active.T @ active + self.E.T @ self.E)
 
 
+# Use a logarithmic term that grows as a positive slack approaches zero.
 class BarrierObjective:
     key = "interior_logarithmic"
 
@@ -145,6 +158,7 @@ class BarrierObjective:
             raise ValueError("The barrier gradient requires positive slack.")
         return self.c + self.coefficient * (self.G.T @ (1 / slack))
 
+    # Weight each constraint normal by the reciprocal slack before forming the Gram matrix.
     def hessian(self, x):
         slack = self.slacks(x)
         if np.any(slack <= 0):
@@ -152,6 +166,7 @@ class BarrierObjective:
         scaled = self.G / slack[:, None]
         return self.coefficient * (scaled.T @ scaled)
 
+    # Use log1p for the relative change of each slack during a trial step.
     def change(self, x, displacement, gradient):
         slack = self.slacks(x)
         if np.any(self.slacks(x + displacement) <= 0):
@@ -161,6 +176,7 @@ class BarrierObjective:
             return math.inf
         return float(self.c @ displacement - self.coefficient * np.log1p(-ratio).sum())
 
+    # Stop at 99 percent of the nearest boundary hit along the search direction.
     def maximum_step(self, x, direction):
         shrink = self.G @ direction
         moving_to_boundary = shrink > 0
@@ -171,6 +187,7 @@ class BarrierObjective:
         return _condition(self.hessian(x))
 
 
+# Return a finite condition estimate for diagnostics when the matrix allows one.
 def _condition(matrix):
     if not np.isfinite(matrix).all():
         return None
@@ -189,6 +206,8 @@ def strict_feasible_start(problem):
         return np.zeros(problem.c.size)
     scales = np.maximum(np.max(np.abs(G), axis=1), np.abs(h))
     scales = np.where(scales > 0, scales, 1)
+    # Maximize a shared scaled slack margin. Cap it at one so Phase I also works when the
+    # margin has no finite upper bound.
     aux_A = np.vstack((np.column_stack((G / scales[:, None], np.ones(h.size))),
                        np.r_[np.zeros(problem.c.size), 1]))
     name = "margin"
@@ -205,14 +224,17 @@ def strict_feasible_start(problem):
     return None
 
 
+# Run the outer continuation with an increasing exterior penalty coefficient.
 def solve_exterior(problem, settings=EXTERIOR_DEFAULT, start=None, *, reference=None):
     return _solve(problem, settings, start, reference, barrier=False)
 
 
+# Run the outer continuation with a decreasing logarithmic barrier coefficient.
 def solve_barrier(problem, settings=BARRIER_DEFAULT, start=None, *, reference=None):
     return _solve(problem, settings, start, reference, barrier=True)
 
 
+# Share iteration, result collection and termination logic between the two outer methods.
 def _solve(problem, settings, start, reference, barrier):
     time_start = perf_counter()
     settings.validate(barrier)
@@ -228,6 +250,8 @@ def _solve(problem, settings, start, reference, barrier):
         start = np.asarray(start, dtype=float)
         if start.shape != problem.c.shape or not np.isfinite(start).all():
             raise ValueError(f"The starting point must contain {problem.c.size} finite values.")
+    # Use the reference search to rule out models without a certified finite optimum. The
+    # numerical start is selected below.
     reference = solve_extreme_points(problem) if reference is None else reference
     if reference.status != "optimal":
         return result(reference.status, reference.detail)
@@ -235,6 +259,8 @@ def _solve(problem, settings, start, reference, barrier):
     if barrier:
         if start is not None and np.any(h - G @ start <= 0):
             return result("invalid_start", "The manual start must have positive slack in every inequality and bound.")
+        # A flat objective direction that increases slack can drive the logarithmic
+        # auxiliary objective downward indefinitely.
         if any(np.any(G @ ray < -1e-9) for ray in reference.flat_rays):
             return result("barrier_unbounded", "A zero-cost direction increases slack without bound.")
         if start is None:
@@ -258,8 +284,11 @@ def _solve(problem, settings, start, reference, barrier):
                                               armijo_epsilon=settings.armijo,
                                               reduction_factor=settings.line_reduction,
                                               max_backtracks=settings.max_backtracks)
+        # Solve this fixed-coefficient auxiliary problem with the selected safeguarded inner
+        # method.
         inner = minimize(objective, OUTER_METHODS[settings.method], inner_settings, safeguarded=True)
         last = inner.history[-1]
+        # Reuse the latest inner point as the starting point for the next outer stage.
         x = last.point
         term = objective.term(np.array(x))
         weighted = term * coefficient
@@ -268,7 +297,11 @@ def _solve(problem, settings, start, reference, barrier):
         if barrier:
             slack = float(np.min(h - G @ x))
             accepted_slack = min(float(np.min(h - G @ row.point)) for row in inner.history)
+            # Use m times mu as the barrier gap estimate and track strict feasibility for
+            # every accepted inner iterate.
             estimate = h.size * coefficient
+        # Check the outer criterion and feasibility here. The status below also requires inner
+        # convergence.
         criterion = estimate if barrier else weighted
         meets_tolerance = (criterion < settings.outer_tolerance
                            and max(inequality, equality) <= settings.feasibility_tolerance

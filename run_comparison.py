@@ -1,3 +1,6 @@
+# Compare first-order, Newton and quasi-Newton methods on matched objectives and starting
+# points.
+
 import argparse
 from collections import Counter
 from dataclasses import asdict, replace
@@ -20,12 +23,16 @@ from optimization.reference import reference_solutions
 ROOT = Path(__file__).resolve().parent
 
 
+# Collect a complete solve, repeated benchmark values and error diagnostics for one
+# configuration.
 def run_case(method, function, start_id, settings, references, repeats, local_radius, output):
     objective = OBJECTIVES[function]
     method_spec = METHODS[method]
     variant = "adaptive" if settings.adaptive_phi else "main"
     case = f"{function}_{start_id}_{method}" + ("_adaptive" if settings.adaptive_phi else "")
     result = minimize(objective, method, settings)
+    # Use one warm-up and accept timings only from solves that reproduce the recorded result
+    # signature.
     signature = (result.status, result.iterations, result.counts)
     minimize(objective, method, settings)
     times = []
@@ -78,6 +85,7 @@ def run_case(method, function, start_id, settings, references, repeats, local_ra
     return row, raw_times, trace
 
 
+# Report the last reliable local-order estimate and its underlying error ratios.
 def rate_table(rows, traces):
     records = []
     for row in rows:
@@ -99,6 +107,7 @@ def rate_table(rows, traces):
     return records
 
 
+# Match constant and adaptive Broyden runs by objective, start and step policy.
 def paired_quasi_table(main, adaptive):
     constants = {(r["function"], r["start_id"], r["method"]): r for r in main}
     pairs = []
@@ -115,6 +124,7 @@ def paired_quasi_table(main, adaptive):
     return pairs
 
 
+# Build the experiment grid and export traces, summaries, metadata and charts.
 def main():
     parser = argparse.ArgumentParser(description="Compare first-order, Newton and quasi-Newton configurations.")
     parser.add_argument("--config", type=Path, default=ROOT / "comparison_config.json")
@@ -136,6 +146,8 @@ def main():
     args = parser.parse_args()
     original = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
     comparison = json.loads(args.config.read_text(encoding="utf-8"))
+    # The baseline supplies defaults. The comparison file extends them, then explicit CLI
+    # values take precedence.
     solver_values = original | comparison["solver"]
     solver_values.update({
         key: getattr(args, key) for key in (
@@ -168,6 +180,8 @@ def main():
         for index, point in enumerate(points, 1):
             start_id = f"s{index}"
             for method in methods:
+                # Keep the adaptive Broyden run in a separate series so the primary methods
+                # remain directly comparable.
                 policies = (False, True) if method.startswith("broyden_") and not args.no_adaptive else (False,)
                 for adapt in policies:
                     case_settings = replace(settings, initial_point=point, adaptive_phi=adapt)
@@ -188,6 +202,8 @@ def main():
     write_csv(output / "adaptive_comparison.csv", paired_quasi_table(main_rows, adaptive_rows))
     write_csv(output / "benchmark_times.csv", time_rows)
     write_csv(output / "convergence_rates.csv", rate_table(main_rows + adaptive_rows, traces))
+    # Record the full inputs, reference solutions and cost definitions used to validate the
+    # exported cases.
     write_json(output / "experiment.json", {
         "created_utc": datetime.now(timezone.utc).isoformat(),
         "environment": {"python": sys.version.split()[0], "platform": platform.platform(),

@@ -1,3 +1,6 @@
+# Present the original LP, equivalent forms and numerical evidence from the three
+# constrained tasks.
+
 from dataclasses import fields, replace
 from datetime import datetime
 import math
@@ -43,10 +46,12 @@ SETTINGS_LABELS = {
 }
 
 
+# Map visible labels to predictable internal column identifiers.
 def _columns(*labels):
     return [(f"c{i}", label, width, align) for i, (label, width, align) in enumerate(labels)]
 
 
+# Use a read-only monospace panel so equations and matrix columns stay aligned.
 def _text_panel(parent, height=None):
     pane = ttk.Frame(parent)
     text = tk.Text(pane, wrap="none", font="TkFixedFont", state="disabled", padx=12, pady=10,
@@ -74,6 +79,8 @@ def _vector(values, digits=8):
     return "(" + ", ".join(number(value, digits) for value in values) + ")" if values is not None else "-"
 
 
+# Keep row IDs tied to their table order so the detail view can find the corresponding
+# result.
 def _reload(tree, rows):
     tree.delete(*tree.get_children())
     for i, row in enumerate(rows):
@@ -82,6 +89,7 @@ def _reload(tree, rows):
         tree.selection_set("0")
 
 
+# Coordinate the editable model, form previews, solver tasks and exports.
 class LinearProgrammingWindow:
     def __init__(self, owner):
         self.window = tk.Toplevel(owner)
@@ -122,10 +130,12 @@ class LinearProgrammingWindow:
         self._layout()
         inputs = [self.sense, *self.objective, *self.signs, *self.b, *self.relations,
                   *(item for row in self.A for item in row)]
+        # Use one invalidation callback for every editable coefficient, relation and sign.
         for variable in inputs:
             variable.trace_add("write", self.invalidate)
         self.reset()
 
+    # Give the three tasks and their shared comparison separate tabs in one window.
     def _layout(self):
         header = ttk.Frame(self.window, style="Header.TFrame", padding=(18, 12))
         header.pack(fill="x")
@@ -161,6 +171,8 @@ class LinearProgrammingWindow:
         self._plots_tab()
         self.tabs.bind("<<NotebookTabChanged>>", self._plot)
 
+    # Lay out the three-variable, four-constraint course example as an editable coefficient
+    # table.
     def _input_form(self, parent):
         panel = ttk.Frame(parent, padding=(0, 0, 13, 0))
         panel.pack(side="left", anchor="n")
@@ -191,6 +203,7 @@ class LinearProgrammingWindow:
         ttk.Button(panel, text="Generate forms", command=self._refresh_model).grid(
             row=10, column=0, columnspan=6, sticky="ew")
 
+    # Preview the selected representation of the current original problem.
     def _forms_tab(self):
         page = self.pages["forms"]
         select = ttk.Combobox(page, textvariable=self.form, values=FORMS, state="readonly", width=22)
@@ -199,6 +212,7 @@ class LinearProgrammingWindow:
         area, self.form_text = _text_panel(page)
         area.pack(fill="both", expand=True)
 
+    # Show every candidate basis alongside the unique solutions it can generate.
     def _basis_tab(self):
         page = self.pages["extreme"]
         toolbar = ttk.Frame(page)
@@ -233,6 +247,8 @@ class LinearProgrammingWindow:
         button.pack(side="right")
         self.action_buttons.append(button)
 
+    # Use the same stage layout for exterior and barrier runs with method-specific
+    # residuals.
     def _penalty_tab(self, key):
         page = self.pages[key]
         controls = ttk.Frame(page)
@@ -259,6 +275,8 @@ class LinearProgrammingWindow:
         table.bind("<<TreeviewSelect>>", lambda event: self._inspect_stage(key))
         self.penalty_widgets[key] = (caption, table, text)
 
+    # Provide a shared objective and feasibility summary for the original and modified
+    # models.
     def _comparison_tab(self):
         page = self.pages["comparison"]
         self.duality_caption = tk.StringVar(self.window)
@@ -282,6 +300,7 @@ class LinearProgrammingWindow:
         self.plot_empty = ttk.Label(self.plot_area, text="Run an optimization to see its plots.")
         self.plot_empty.pack(pady=25)
 
+    # Convert text coefficients and sign labels into the immutable numerical model.
     def _parse_model(self):
         sign_map = dict(zip((">= 0", "<= 0", "free"), SIGNS))
         return LinearProgram(
@@ -294,6 +313,7 @@ class LinearProgrammingWindow:
 
     def reset(self):
         model = default_problem()
+        # Temporarily suppress input callbacks while all default fields are filled.
         self.loading = True
         self.sense.set(model.sense)
         for var, value in zip(self.signs, (">= 0", ">= 0", "free")):
@@ -311,6 +331,7 @@ class LinearProgrammingWindow:
         self.invalidate()
         self._refresh_model()
 
+    # Discard stale results and coalesce multiple input edits into one model refresh.
     def invalidate(self, *_):
         if self.loading:
             return
@@ -337,6 +358,8 @@ class LinearProgrammingWindow:
             self.status.set(str(error))
             return None
 
+    # Compute the selected view from the current input snapshot. The barrier preview uses
+    # its own model.
     def _show_form(self, *_):
         if self.model is None:
             return
@@ -371,6 +394,8 @@ class LinearProgrammingWindow:
         exterior, barrier, starts = self.settings["exterior"], self.settings["barrier"], dict(self.starts)
         queue = self.queue
 
+        # The worker only uses captured inputs. Its queue message includes the revision used
+        # to compute the result.
         def worker():
             try:
                 payload = run_study(model, tasks, exterior, barrier, starts, previous)
@@ -382,6 +407,8 @@ class LinearProgrammingWindow:
         Thread(target=worker, daemon=True, name="linear-programming").start()
         self.poll_id = self.window.after(50, self._poll)
 
+    # Accept worker results on the UI thread and check that their input revision is still
+    # current.
     def _poll(self):
         self.poll_id = None
         try:
@@ -422,6 +449,8 @@ class LinearProgrammingWindow:
         names = canonical(self.study.problems[key]).model.names
         self.basis_stats.set(f"{len(result.bases)} candidates    |    {result.feasible_bases} feasible bases    |    "
                              f"{len(result.canonical_points)} unique canonical points    |    {len(result.vertices)} vertices")
+        # Show ordinary determinant values when the magnitude is safe to exponentiate.
+        # Otherwise show the signed log representation.
         def determinant(basis):
             if basis.det_sign == 0:
                 return "0"
@@ -437,6 +466,8 @@ class LinearProgrammingWindow:
                                     ", ".join(map(str, point.basis_numbers))) for point in result.points))
         self._inspect_basis()
 
+    # Reconstruct the original square submatrix and right-hand side for the selected column
+    # set.
     def _inspect_basis(self, *_):
         selected = self.basis_table.selection()
         key = PROBLEMS[self.basis_problem.get()]
@@ -448,6 +479,7 @@ class LinearProgrammingWindow:
         basis = result.bases[index]
         model = canonical(self.study.problems[key]).model
         rows = list(result.independent_rows)
+        # Select independent rows and basis columns together for the displayed B matrix.
         A = model.A[np.ix_(rows, basis.columns)]
         bound = model.b[rows]
         determinant = f"sign={basis.det_sign}, log|det B|={number(basis.log_abs_det)}"
@@ -479,6 +511,8 @@ class LinearProgrammingWindow:
                        for r in stage_rows(run)))
         self._inspect_stage(key)
 
+    # Expose the original and auxiliary objectives with feasibility and inner convergence
+    # diagnostics.
     def _inspect_stage(self, key):
         _, table, text = self.penalty_widgets[key]
         selection = table.selection()
@@ -497,6 +531,8 @@ class LinearProgrammingWindow:
                  f"||grad F|| = {number(row['gradient_norm'])}   Nf = {row['function_evaluations']}   Ng = {row['gradient_evaluations']}\n"
                  f"Inner time = {number(row['elapsed_seconds'] * 1000)} ms   {row['inner_detail']}")
 
+    # Update all views from the same study so comparisons and exports share the displayed
+    # results.
     def _present(self):
         self._show_bases()
         for key in ("exterior", "barrier"):
@@ -559,6 +595,7 @@ class LinearProgrammingWindow:
         self.drawn_plot = None
         self.plot_empty.pack(pady=25)
 
+    # Build the selected figure only when the Plots tab is visible.
     def _plot(self, *_):
         if self.tabs.select() != str(self.pages["plots"]):
             return
@@ -574,6 +611,7 @@ class LinearProgrammingWindow:
         self.canvas.draw()
         self.drawn_plot = key
 
+    # Read solver parameters and optional start coordinates for the selected penalty task.
     def _settings(self, key):
         dialog = tk.Toplevel(self.window)
         dialog.title(f"{METHOD_NAMES[key]} settings")
@@ -616,6 +654,8 @@ class LinearProgrammingWindow:
                     if not value:
                         continue
                     coords = tuple(parse(part, float, f"{target} starting coordinate") for part in value.split(","))
+                    # The course primal has three variables. The four original rows give the
+                    # dual four coordinates.
                     expected = 4 if target == "dual" else 3
                     if len(coords) != expected:
                         raise ValueError(f"{PROBLEM_NAMES[target]} needs {expected} starting coordinates.")
@@ -651,6 +691,7 @@ class LinearProgrammingWindow:
     def _fullscreen(self, _event=None):
         self.window.attributes("-fullscreen", not self.window.attributes("-fullscreen"))
 
+    # Cancel scheduled callbacks before destroying their window.
     def close(self):
         for task in (self.refresh_id, self.poll_id):
             if task:

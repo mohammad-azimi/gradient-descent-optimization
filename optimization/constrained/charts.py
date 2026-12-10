@@ -1,3 +1,5 @@
+# Plot the geometry, convergence, sensitivity and solver work of a constrained study.
+
 import numpy as np
 from matplotlib.figure import Figure
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
@@ -28,6 +30,7 @@ def _style(ax, xlabel, ylabel):
     ax.spines[["top", "right"]].set_visible(False)
 
 
+# Mask nonfinite measurements and restrict logarithmic axes to positive values.
 def _trace(ax, x, y, label, color, log=False):
     values = np.asarray(y, dtype=float)
     mask = np.isfinite(values)
@@ -39,6 +42,7 @@ def _trace(ax, x, y, label, color, log=False):
         ax.set_yscale("log")
 
 
+# Draw the feasible set and objective levels in a two-dimensional coordinate plane.
 def _geometry_2d(study, key, figure, origin, lift, axes, caption):
     model, ref = study.problems[key], study.references[key]
     ax = figure.subplots()
@@ -57,9 +61,13 @@ def _geometry_2d(study, key, figure, origin, lift, axes, caption):
     y_limits = y_min - y_pad, y_max + y_pad
     X, Y = np.meshgrid(np.linspace(*x_limits, 220), np.linspace(*y_limits, 220))
     G, h, _, _ = model.constraints()
+    # Substitute x = origin + lift @ z to express the original inequalities in plotted
+    # coordinates.
     reduced, rhs = G @ lift, h - G @ origin
     plane = np.stack((X, Y), axis=-1)
     feasible = np.all(plane @ reduced.T <= rhs + 1e-10, axis=-1)
+    # Use a vertex hull for a bounded full-area region. A sampled mask also covers unbounded
+    # views in the plot window.
     if len(projected) >= 3 and matrix_rank(projected - projected[0]) == 2 and not ref.recession_rays:
         polygon = projected[ConvexHull(projected).vertices]
         ax.fill(*polygon.T, color=TEAL, alpha=0.18, label="Feasible region")
@@ -97,6 +105,8 @@ def _geometry_2d(study, key, figure, origin, lift, axes, caption):
         ax.legend(handles, labels, fontsize=8, loc="best")
 
 
+# Choose a two-dimensional slice or a three-dimensional view based on the model's equality
+# rank.
 def geometry_figure(study, key):
     model, ref = study.problems[key], study.references[key]
     suffix = " (unbounded region)" if ref.recession_rays else ""
@@ -104,6 +114,8 @@ def geometry_figure(study, key):
     _, _, E, f = model.constraints()
     if model.c.size == 2 and not matrix_rank(E):
         _geometry_2d(study, key, figure, np.zeros(2), np.eye(2), (0, 1), "Objective contours in blue")
+    # Eliminate the coordinate with the largest coefficient in an equality so the remaining
+    # axes stay numerically useful.
     elif model.c.size == 3 and matrix_rank(E) == 1:
         row_index = np.argmax(np.max(np.abs(E), axis=1))
         row = E[row_index]
@@ -143,6 +155,7 @@ def geometry_figure(study, key):
     return figure
 
 
+# Compare the original objective at the genuine vertices found by enumeration.
 def extreme_figure(study):
     figure = _figure("Objective values at genuine vertices", (9.5, 4.3))
     keys = [key for key, result in study.references.items() if result.vertices]
@@ -159,6 +172,7 @@ def extreme_figure(study):
     return figure
 
 
+# Compare penalty progress for the original primal and dual.
 def exterior_figure(study):
     figure = _figure("Quadratic exterior penalty", (10.3, 7.1))
     axes = figure.subplots(2, 3).ravel()
@@ -180,6 +194,8 @@ def exterior_figure(study):
             [abs(stage.value - target) for stage in run.history],
         ), (True, False, True, True, True)):
             _trace(ax, outer, values, label, color, log)
+        # Show the inner gradient sequence across stages separately from the outer iteration
+        # metrics.
         gradients = [row.gradient_norm for stage in run.history for row in stage.inner.history]
         _trace(axes[-1], range(1, len(gradients) + 1), gradients, label, color, True)
         axes[1].axhline(target, color=color, linestyle=":", linewidth=0.9)
@@ -187,6 +203,7 @@ def exterior_figure(study):
     return figure
 
 
+# Track the coefficient, accuracy and strict feasibility for the modified primal.
 def barrier_figure(study):
     figure = _figure("Logarithmic interior barrier", (9.5, 6.5))
     axes = figure.subplots(2, 2).ravel()
@@ -207,6 +224,7 @@ def barrier_figure(study):
     return figure
 
 
+# Prefer timing medians when the experiment recorded repeated solver calls.
 def timing_figure(study, timings):
     figure = _figure("Solver times by problem and method", (8.8, 4.8))
     ax = figure.subplots()
@@ -221,6 +239,7 @@ def timing_figure(study, timings):
     return figure
 
 
+# Compare objective errors across schedules and mark runs that stopped early.
 def sensitivity_figure(rows):
     figure = _figure("Sensitivity to the coefficient schedule", (10, 4.5))
     axes = figure.subplots(1, 3, squeeze=False)[0]
@@ -243,6 +262,7 @@ def sensitivity_figure(rows):
     return figure
 
 
+# Register lazy figure builders only for the data available in this study.
 def available_figures(study, additional=None):
     extra = additional or {}
     figures = {}

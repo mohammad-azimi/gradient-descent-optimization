@@ -1,3 +1,5 @@
+# Define a GUI experiment, execute its configurations and export the completed session.
+
 from concurrent.futures import CancelledError
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
@@ -28,6 +30,7 @@ METHOD_PRESETS = {
 }
 
 
+# Freeze the selected objective, algorithms and tolerances for a single execution.
 @dataclass(frozen=True)
 class Experiment:
     objective: Objective
@@ -53,6 +56,7 @@ class Experiment:
         if not math.isfinite(self.local_radius) or self.local_radius <= 0:
             raise ValueError("Local error radius must be positive and finite.")
 
+    # Pair the selected Broyden configuration with its adaptive variant when requested.
     def configurations(self):
         for key in self.methods:
             yield key, self.settings
@@ -69,6 +73,7 @@ def exponential_c_zero_demo():
     )
 
 
+# Bind one result to its diagnostic trace and repeat timings.
 @dataclass(frozen=True)
 class MethodRun:
     result: OptimizationResult
@@ -79,6 +84,7 @@ class MethodRun:
     def adaptive(self):
         return self.result.settings.adaptive_phi and METHODS[self.result.method].family == "broyden"
 
+    # Give each standard or adaptive variant its own table key and export path.
     @property
     def id(self):
         return self.result.method + ("_adaptive" if self.adaptive else "")
@@ -113,6 +119,7 @@ class MethodRun:
         }
 
 
+# Collect a consistent input snapshot, verified reference and method results.
 @dataclass(frozen=True)
 class Session:
     experiment: Experiment
@@ -120,6 +127,7 @@ class Session:
     runs: tuple[MethodRun, ...]
 
 
+# Run the configurations with optional progress and cooperative cancellation.
 def execute(experiment, progress=None, cancelled=None):
     experiment.validate()
     reference = reference_for_objective(experiment.objective)
@@ -134,6 +142,8 @@ def execute(experiment, progress=None, cancelled=None):
         check_cancelled()
         if progress is not None:
             progress(index, len(configurations), METHODS[key].label)
+        # Retain the first solve for the iteration trace. Extra solves measure runtime
+        # against its outcome and work counts.
         result = minimize(experiment.objective, key, settings)
         timings = []
         if experiment.repeats == 1:
@@ -157,6 +167,8 @@ def export_session(session, directory, figures):
     directory = Path(directory)
     timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     name = f"optimization-{timestamp}-{uuid4().hex[:6]}"
+    # Build the export beside its destination and publish the completed folder with a
+    # rename.
     with TemporaryDirectory(prefix=".optimization-export-", dir=directory) as temporary:
         output = Path(temporary) / name
         output.mkdir()
